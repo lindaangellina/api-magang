@@ -19,7 +19,7 @@ export function verifikasiToken(token: string): JwtPayload {
 
 export function buatAccessToken(payload: JwtPayload): string {
   return jwt.sign(payload, config.jwt.secret, {
-    expiresIn: config.jwt.expiresIn,
+    expiresIn: config.jwt.accessExpiresIn,
   } as jwt.SignOptions);
 }
 

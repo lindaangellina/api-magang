@@ -1,5 +1,6 @@
 import express, { Application } from "express";
 import helmet from "helmet";
+import cookieParser from "cookie-parser";
 import cors from "cors";
 import swaggerUi from "swagger-ui-express";
 import routes from "./routes";
@@ -47,6 +48,7 @@ app.use(
   })
 );
 app.use(express.json({ limit: "1mb" }));
+app.use(cookieParser()); // mengisi req.cookies (dipakai /auth/refresh dan /auth/logout)
 app.use(requestLogger);
 
 app.use(API_PREFIX, healthRoutes);

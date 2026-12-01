@@ -1,7 +1,7 @@
 import { getMetadataStorage } from "class-validator";
 import { components } from "../../../src/docs/components";
 import { ErrorCode } from "../../../src/utils/errorCodes";
-import { RegisterDto, LoginDto, RefreshTokenDto } from "../../../src/dto/auth.dto";
+import { RegisterDto, LoginDto } from "../../../src/dto/auth.dto";
 import { CreatePesertaDto, UpdateProfilDto } from "../../../src/dto/peserta.dto";
 import { CreateJurnalDto, UpdateJurnalDto, LampiranDto } from "../../../src/dto/jurnal.dto";
 
@@ -28,7 +28,6 @@ const PETA = { minLength: "minLength", maxLength: "maxLength", min: "minimum", m
 const PASANGAN: [new () => object, string][] = [
   [RegisterDto, "RegisterRequest"],
   [LoginDto, "LoginRequest"],
-  [RefreshTokenDto, "RefreshRequest"],
   [CreatePesertaDto, "CreatePesertaRequest"],
   [UpdateProfilDto, "UpdateProfilRequest"],
   [CreateJurnalDto, "CreateJurnalRequest"],

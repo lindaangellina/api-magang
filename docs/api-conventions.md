@@ -13,7 +13,7 @@
 | Method | Sukses | Keterangan |
 |---|---|---|
 | GET | 200 | Membaca data, tidak mengubah apa pun (safe) |
-| POST | 201 + header `Location` | Membuat data baru. Pengecualian: login, refresh, logout mengembalikan 200 |
+| POST | 201 + header `Location` | Membuat data baru. Pengecualian: login dan refresh mengembalikan 200; logout mengembalikan 204 tanpa body |
 | PATCH | 200 | Mengubah sebagian data, hanya field di whitelist |
 | PUT | 200 | Dipakai pada `/jurnal/:id`. Sejak Minggu 14 semua field opsional, tetapi minimal satu harus dikirim (422 jika body kosong) |
 | DELETE | 204 tanpa body | Idempotent. Memanggil ulang untuk data yang sudah tidak ada mengembalikan 404 (keputusan tim) |
@@ -59,6 +59,8 @@ Revisi Minggu 14: sebelumnya `id` yang bukan angka (misalnya `/peserta/abc`) dih
 - `pesertaId` pada jurnal selalu diambil dari token, bukan dari body.
 - Error validasi tidak pernah menyertakan nilai input (opsi `value: false`), supaya password tidak bocor lewat response atau log.
 - Error database dan stack trace tidak dikirim ke client di production.
+- **Refresh token hanya di cookie httpOnly** (`refreshToken`; `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth`, 7 hari, `Secure` di production), tidak pernah di body response atau request. Access token (15 menit) dikirim di body dan disimpan frontend di memori. Atribut cookie dipakai ulang persis saat menghapus (`clearCookie` dengan `path` yang sama), kalau tidak browser tidak menghapusnya.
+- httpOnly mencegah token **dibawa pergi** oleh skrip XSS, tetapi tidak mencegah skrip itu **bertindak sebagai korban** selama halaman terbuka. Pertahanan utamanya tetap mencegah XSS (escaping React, tanpa `dangerouslySetInnerHTML`).
 - `sortBy` dan filter memakai whitelist, dan karakter wildcard `%` dan `_` pada pencarian di-escape.
 
 ## 7. Validasi dan sanitasi input
@@ -88,3 +90,19 @@ Revisi Minggu 14: sebelumnya `id` yang bukan angka (misalnya `/peserta/abc`) dih
 - `/api/v1/health` (liveness) dan `/api/v1/health/ready` (readiness, 503 jika database mati).
 - Server mati dengan rapi saat menerima SIGTERM atau SIGINT.
 - Rate limit hanya pada `POST /auth/login`: 10 percobaan gagal per IP per 15 menit.
+
+## 10. Perubahan yang Mematahkan Klien
+
+Perubahan di bawah ini mengubah kontrak API sehingga klien lama berhenti bekerja. Aturannya: perubahan seperti ini dicatat di sini, dan idealnya naik versi (`/api/v2`). Perubahan di bawah sengaja dilakukan **di v1** karena klien satu-satunya adalah frontend `magang-web` yang kita pegang sendiri dan diubah bersamaan; bila ada klien pihak ketiga, jalur yang benar adalah v2.
+
+### Minggu 20 (Selasa): refresh token pindah dari body ke cookie httpOnly
+
+| Endpoint | Sebelum | Sesudah | Dampak pada klien lama |
+|---|---|---|---|
+| `POST /auth/login` | Body sukses berisi `accessToken`, `refreshToken`, `peserta` | Body hanya `accessToken` dan `peserta`; refresh token lewat header `Set-Cookie` | Kode yang membaca `data.refreshToken` mendapat `undefined` |
+| `POST /auth/refresh` | Body `{ "refreshToken": "..." }` | Tanpa body; token dibaca dari cookie | Request lama dengan body mendapat **401** (cookie tidak ada), bukan lagi 422 |
+| `POST /auth/logout` | Body `{ "refreshToken": "..." }`, respons 200 | Tanpa body; token dari cookie; respons **204** tanpa isi | Klien yang memakai `res.json()` dari logout error karena body kosong |
+
+Yang harus dilakukan klien: kirim request dengan `credentials: "include"` bila beda origin (di dev, Vite proxy membuatnya same-origin), jangan menyimpan refresh token sendiri, dan jangan mem-parse body logout.
+
+Satu-satunya yang tidak berubah: access token tetap di header `Authorization: Bearer`. Skema `RefreshRequest` dan DTO `RefreshTokenDto` dihapus dari kode dan dokumen OpenAPI.

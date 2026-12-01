@@ -13,11 +13,11 @@ type Operasi = {
 };
 
 // [metode, path, endpoint publik?, kode respons yang wajib ada]
-const ENDPOINT: [string, string, boolean, string[]][] = [
+const ENDPOINT: [string, string, boolean | "cookie", string[]][] = [
   ["post", "/auth/register", true, ["201", "409", "422"]],
   ["post", "/auth/login", true, ["200", "401", "422", "429"]],
-  ["post", "/auth/refresh", true, ["200", "401", "422"]],
-  ["post", "/auth/logout", true, ["200", "422"]],
+  ["post", "/auth/refresh", "cookie", ["200", "401"]],
+  ["post", "/auth/logout", "cookie", ["204"]],
   ["get", "/peserta", true, ["200", "422"]],
   ["post", "/peserta", true, ["201", "409", "422"]],
   ["get", "/peserta/{id}", true, ["200", "404", "422"]],
@@ -52,11 +52,12 @@ describe("Dokumentasi endpoint Auth dan Peserta", () => {
     expect(Object.keys(op.responses ?? {})).toEqual(expect.arrayContaining(kode));
   });
 
-  it.each(ENDPOINT)("%s %s: keamanan sesuai (publik = [], lainnya terkunci default)", async (metode, path, publik) => {
+  it.each(ENDPOINT)("%s %s: keamanan sesuai (publik = [], cookie = cookieAuth, lainnya terkunci default)", async (metode, path, publik) => {
     const spec = await ambilSpec();
     const op = spec.paths[path][metode];
 
-    if (publik) expect(op.security).toEqual([]);
+    if (publik === "cookie") expect(op.security).toEqual([{ cookieAuth: [] }]); // refresh token di cookie httpOnly
+    else if (publik) expect(op.security).toEqual([]);
     else expect(op.security).toBeUndefined(); // mewarisi bearerAuth dari level dokumen
   });
 

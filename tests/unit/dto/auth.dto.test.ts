@@ -1,4 +1,4 @@
-import { LoginDto, RefreshTokenDto, RegisterDto } from "../../../src/dto/auth.dto";
+import { LoginDto, RegisterDto } from "../../../src/dto/auth.dto";
 import { validasiDto } from "../../../src/utils/validasi.util";
 import { fieldYangGagal, KasusGagal, KasusValid, ulang } from "../../helpers/dto";
 
@@ -85,29 +85,5 @@ describe("LoginDto", () => {
   it("menolak body kosong", async () => {
     const gagal = await fieldYangGagal(validasiDto(LoginDto, {}));
     expect(gagal).toEqual(expect.arrayContaining(["email", "password"]));
-  });
-});
-
-describe("RefreshTokenDto", () => {
-  it.each<KasusValid>([
-    ["token berbentuk JWT", { refreshToken: "aaa.bbb.ccc" }, { refreshToken: "aaa.bbb.ccc" }],
-    ["token tepat 2048 karakter", { refreshToken: ulang(2048) }, {}],
-    ["token satu karakter", { refreshToken: "x" }, { refreshToken: "x" }],
-  ])("menerima: %s", async (_judul, payload, diharapkan) => {
-    const hasil = await validasiDto(RefreshTokenDto, payload);
-    expect(hasil).toMatchObject(diharapkan);
-  });
-
-  it.each<KasusGagal>([
-    ["body kosong", {}, "refreshToken"],
-    ["refreshToken berupa angka", { refreshToken: 123 }, "refreshToken"],
-    ["refreshToken kosong", { refreshToken: "" }, "refreshToken"],
-    ["refreshToken berupa array", { refreshToken: ["a"] }, "refreshToken"],
-    ["refreshToken null", { refreshToken: null }, "refreshToken"],
-    ["refreshToken 2049 karakter", { refreshToken: ulang(2049) }, "refreshToken"],
-    ["properti asing role", { refreshToken: "aaa.bbb.ccc", role: "mentor" }, "role"],
-  ])("menolak: %s", async (_judul, payload, fieldDiharapkan) => {
-    const gagal = await fieldYangGagal(validasiDto(RefreshTokenDto, payload));
-    expect(gagal).toContain(fieldDiharapkan);
   });
 });

@@ -58,6 +58,6 @@ describe("Dokumen OpenAPI: required", () => {
       expect(schemas[nama].required).toEqual(expect.arrayContaining(["sukses", "pesan", "data"]));
     }
     const login = schemas.LoginResponse.properties?.data as Skema;
-    expect(login.required).toEqual(["accessToken", "refreshToken", "peserta"]);
+    expect(login.required).toEqual(["accessToken", "peserta"]);
   });
 });

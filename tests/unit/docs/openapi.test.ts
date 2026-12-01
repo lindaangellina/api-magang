@@ -34,7 +34,7 @@ describe("Dokumen OpenAPI", () => {
     expect(semuaOperasi().length).toBeGreaterThan(0);
   });
 
-  it.each(semuaOperasi())("%s memenuhi konvensi dokumentasi", (_nama, op) => {
+  it.each(semuaOperasi())("%s memenuhi konvensi dokumentasi", (nama, op) => {
     const publik = Array.isArray(op.security) && op.security.length === 0;
     const kodeRespons = Object.keys(op.responses ?? {});
 
@@ -42,7 +42,9 @@ describe("Dokumen OpenAPI", () => {
     expect(op.tags?.length).toBeGreaterThan(0); // terkelompok dalam tag
     expect(kodeRespons.some((k) => /^2\d\d$/.test(k))).toBe(true); // ada respons sukses
 
-    if (!publik) expect(kodeRespons).toContain("401"); // endpoint terkunci wajib mendokumentasikan 401
+    // Pengecualian: POST /auth/logout idempoten (tanpa cookie pun 204), jadi memang tidak punya 401.
+    const idempoten = nama === "POST /auth/logout";
+    if (!publik && !idempoten) expect(kodeRespons).toContain("401"); // endpoint terkunci wajib mendokumentasikan 401
     if (op.requestBody) expect(kodeRespons).toContain("422"); // endpoint ber-body wajib mendokumentasikan 422
   });
 });

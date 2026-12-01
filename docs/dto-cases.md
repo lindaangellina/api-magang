@@ -2,7 +2,7 @@
 
 Setiap DTO punya minimal 3 payload valid dan 5 payload tidak valid, beserta **hasil nyata** dari API yang berjalan. Tabel di bawah dibuat otomatis oleh `src/scripts/tes-dto-cases.ts` (jalankan ulang kapan saja, bagian di antara penanda akan diganti). Minggu depan setiap kasus ini diubah menjadi unit test otomatis dengan Jest.
 
-DTO yang dicakup: RegisterDto, LoginDto, RefreshTokenDto, CreatePesertaDto, UpdateProfilDto, CreateJurnalDto (+ LampiranDto), UpdateJurnalDto, ReviewJurnalDto, IdParamDto, ListPesertaQueryDto (+ ListQueryDto), ListJurnalQueryDto.
+DTO yang dicakup: RegisterDto, LoginDto, CreatePesertaDto, UpdateProfilDto, CreateJurnalDto (+ LampiranDto), UpdateJurnalDto, ReviewJurnalDto, IdParamDto, ListPesertaQueryDto (+ ListQueryDto), ListJurnalQueryDto.
 
 <!-- HASIL-UJI:MULAI -->
 
@@ -61,29 +61,9 @@ Catatan: Kasus tidak valid dibatasi lima karena setiap request gagal dihitung ra
 | 4 | `{"email":"dtocase1792375911882@mail.com","password":12345678}` | 422, field password | 422, password: "Password maksimal 72 karakter" ✓ |
 | 5 | `{"email":"dtocase1792375911882@mail.com","password":"aaaaaaaaaaaaaaa…(73 karakter)"}` | 422, field password | 422, password: "Password maksimal 72 karakter" ✓ |
 
-### RefreshTokenDto
+### RefreshTokenDto (dihapus)
 
-Endpoint: POST /auth/refresh dan POST /auth/logout (body)
-
-**Valid (3)**
-
-| # | Payload | Diharapkan | Hasil nyata |
-|---|---|---|---|
-| 1 | `{"refreshToken":"eyJhbGciOiJIUzI…(215 karakter)"}` | 200 | 200 ✓ |
-| 2 | `{"refreshToken":"eyJhbGciOiJIUzI…(215 karakter)"}` | 200 | 200 ✓ |
-| 3 | `{"refreshToken":"eyJhbGciOiJIUzI…(215 karakter)"}` | 200 | 200 ✓ |
-
-**Tidak valid (7)**
-
-| # | Payload | Diharapkan | Hasil nyata |
-|---|---|---|---|
-| 1 | `{}` | 422, field refreshToken | 422, refreshToken: "refreshToken maksimal 2048 karakter" ✓ |
-| 2 | `{"refreshToken":123}` | 422, field refreshToken | 422, refreshToken: "refreshToken maksimal 2048 karakter" ✓ |
-| 3 | `{"refreshToken":""}` | 422, field refreshToken | 422, refreshToken: "refreshToken wajib diisi" ✓ |
-| 4 | `{"refreshToken":["a"]}` | 422, field refreshToken | 422, refreshToken: "refreshToken maksimal 2048 karakter" ✓ |
-| 5 | `{"refreshToken":null}` | 422, field refreshToken | 422, refreshToken: "refreshToken maksimal 2048 karakter" ✓ |
-| 6 | `{"refreshToken":"aaaaaaaaaaaaaaa…(5000 karakter)"}` | 422, field refreshToken | 422, refreshToken: "refreshToken maksimal 2048 karakter" ✓ |
-| 7 | `{"refreshToken":"eyJhbGciOiJIUzI…(215 karakter)","role":"mentor"}` | 422, field role | 422, role: "Properti ini tidak diizinkan" ✓ |
+Sejak Minggu 20 Selasa refresh token dikirim lewat cookie httpOnly, bukan body, jadi `RefreshTokenDto` dan kasus ujinya dihapus. Perilaku `/auth/refresh` dan `/auth/logout` kini diuji di `tests/http/endpoint-tambahan.test.ts` dan `tests/integration/auth-flow.test.ts`.
 
 ### CreatePesertaDto
 

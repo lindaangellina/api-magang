@@ -30,15 +30,19 @@ DB_USER=postgres
 DB_PASSWORD=
 JWT_SECRET=
 JWT_EXPIRES_IN=15m
+JWT_ACCESS_EXPIRES_IN=15m
 JWT_REFRESH_SECRET=
 JWT_REFRESH_EXPIRES_IN=7d
 CORS_ORIGINS=http://localhost:5173
+COOKIE_SECURE=false
 ```
 
 `JWT_SECRET` dan `JWT_REFRESH_SECRET` harus string acak yang panjang dan **berbeda satu sama lain**. Generate dengan:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
+
+`JWT_ACCESS_EXPIRES_IN` (opsional, bawaan `JWT_EXPIRES_IN`) mengatur umur access token. `COOKIE_SECURE` (opsional) menentukan apakah cookie refresh token hanya dikirim lewat HTTPS; bawaannya `true` bila `NODE_ENV=production`, selain itu `false`.
 
 `CORS_ORIGINS` berisi daftar origin frontend yang diizinkan memanggil API ini, dipisah koma jika lebih dari satu.
 
@@ -107,18 +111,18 @@ Path lama tanpa versi (misalnya `/api/peserta`) sudah tidak ada dan mengembalika
 
 API ini memakai JWT dengan dua jenis token:
 - **Access token**: umur pendek (15 menit), dikirim di header `Authorization: Bearer <token>` untuk tiap request ke endpoint yang terproteksi.
-- **Refresh token**: umur panjang (7 hari), disimpan di database (tabel `refresh_token`) sehingga bisa dicabut saat logout. Dipakai khusus untuk menukar access token baru tanpa perlu login ulang.
+- **Refresh token**: umur panjang (7 hari), disimpan di database (tabel `refresh_token`) sehingga bisa dicabut saat logout. Dipakai khusus untuk menukar access token baru tanpa perlu login ulang. Refresh token **tidak pernah ada di body**: server menaruhnya di cookie `httpOnly` (`SameSite=Strict`, `Path=/api/v1/auth`, `Secure` di production) sehingga tidak terbaca JavaScript di browser.
 
-Saat access token kedaluwarsa, API mengembalikan `401` dengan `kode: "TOKEN_EXPIRED"`. Client cukup memanggil `/api/v1/auth/refresh` dengan refresh token untuk mendapat access token baru, tanpa perlu mengisi ulang email dan password. Token yang rusak atau dipalsukan mengembalikan `kode: "INVALID_TOKEN"`.
+Saat access token kedaluwarsa, API mengembalikan `401` dengan `kode: "TOKEN_EXPIRED"`. Client cukup memanggil `/api/v1/auth/refresh` (cookie ikut terkirim otomatis) untuk mendapat access token baru, tanpa perlu mengisi ulang email dan password. Token yang rusak atau dipalsukan mengembalikan `kode: "INVALID_TOKEN"`.
 
 ### Endpoint Auth
 
 | Method | Endpoint | Keterangan | Butuh Token? |
 |---|---|---|---|
 | POST | /api/v1/auth/register | Daftar peserta baru (201 + header `Location`) | Tidak |
-| POST | /api/v1/auth/login | Login, dapat accessToken + refreshToken (dibatasi rate limit) | Tidak |
-| POST | /api/v1/auth/refresh | Tukar refreshToken dengan accessToken baru | Tidak (refreshToken di body) |
-| POST | /api/v1/auth/logout | Hapus refreshToken dari database | Tidak (refreshToken di body) |
+| POST | /api/v1/auth/login | Login, dapat accessToken di body + refresh token di cookie httpOnly (dibatasi rate limit) | Tidak |
+| POST | /api/v1/auth/refresh | Tukar cookie refresh token dengan accessToken baru | Cookie `refreshToken` (tanpa body) |
+| POST | /api/v1/auth/logout | Hapus refresh token dari database dan cookie (204) | Cookie `refreshToken` (tanpa body) |
 
 **Register**
 ```bash
@@ -139,16 +143,15 @@ curl -X POST http://localhost:3000/api/v1/auth/register \
 ```bash
 curl -X POST http://localhost:3000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"rani@mail.com","password":"password123"}'
+  -d '{"email":"rani@mail.com","password":"password123"}' -c cookies.txt
 ```
-Response (200):
+`-c cookies.txt` menyimpan cookie dari header `Set-Cookie: refreshToken=...; Path=/api/v1/auth; HttpOnly; SameSite=Strict`. Response (200):
 ```json
 {
   "sukses": true,
   "pesan": "Login berhasil",
   "data": {
     "accessToken": "eyJhbGciOi...",
-    "refreshToken": "eyJhbGciOi...",
     "peserta": { "id": 7, "nama": "Rani", "role": "peserta", "...": "..." }
   }
 }
@@ -157,26 +160,19 @@ Email tidak terdaftar maupun password salah mengembalikan pesan error yang **sam
 
 **Refresh**
 ```bash
-curl -X POST http://localhost:3000/api/v1/auth/refresh \
-  -H "Content-Type: application/json" \
-  -d '{"refreshToken":"eyJhbGciOi..."}'
+curl -X POST http://localhost:3000/api/v1/auth/refresh -b cookies.txt -c cookies.txt
 ```
 Response (200):
 ```json
 { "sukses": true, "pesan": "Access token berhasil diperbarui", "data": { "accessToken": "eyJhbGciOi..." } }
 ```
-Refresh token yang tidak valid, kedaluwarsa, atau sudah dihapus (misal setelah logout) mengembalikan 401. Body tanpa `refreshToken` mengembalikan 422.
+Refresh token yang tidak valid, kedaluwarsa, atau sudah dihapus (misal setelah logout) mengembalikan 401. Tanpa cookie `refreshToken` mengembalikan 401 (`UNAUTHORIZED`).
 
 **Logout**
 ```bash
-curl -X POST http://localhost:3000/api/v1/auth/logout \
-  -H "Content-Type: application/json" \
-  -d '{"refreshToken":"eyJhbGciOi..."}'
+curl -i -X POST http://localhost:3000/api/v1/auth/logout -b cookies.txt -c cookies.txt
 ```
-Response (200):
-```json
-{ "sukses": true, "pesan": "Logout berhasil", "data": null }
-```
+Response: `204 No Content` tanpa body, plus `Set-Cookie` yang mengosongkan cookie. Idempoten: tanpa cookie pun tetap 204.
 Refresh token langsung dihapus dari database, sehingga tidak bisa dipakai lagi untuk refresh walau JWT-nya sendiri secara teknis belum kedaluwarsa.
 
 ### Role
@@ -628,6 +624,7 @@ Perintah: `npm test`, `npm run test:watch`, `npm run test:coverage`.
 | File | Isi |
 |---|---|
 | `tests/unit/utils/pagination.test.ts` | `buatMeta` (5 skenario + `it.each` 8 kasus tepi) dan `escapeLike` (4 skenario) |
+| `tests/unit/utils/cookie.test.ts` | `setCookieRefresh` (httpOnly, sameSite strict, path, 7 hari) dan `hapusCookieRefresh` (atribut sama, tanpa maxAge) |
 | `tests/unit/utils/objek.test.ts` | `hanyaYangDiisi` (9 skenario) |
 | `tests/unit/utils/teks.test.ts` | `potongTeks`, dibuat dengan alur TDD |
 | `tests/unit/jebakan-async.test.ts` | demo jebakan test async tanpa `await` |
@@ -669,7 +666,7 @@ Sebelumnya middleware `validasi()` mencampur dua hal: logika validasi dan urusan
 tests/
 ├── helpers/dto.ts                    ← fieldYangGagal, tangkapError, ulang, tipe baris it.each
 └── unit/dto/
-    ├── auth.dto.test.ts              ← RegisterDto, LoginDto, RefreshTokenDto
+    ├── auth.dto.test.ts              ← RegisterDto, LoginDto
     ├── peserta.dto.test.ts           ← CreatePesertaDto, UpdateProfilDto, ListPesertaQueryDto
     ├── jurnal.dto.test.ts            ← CreateJurnalDto (+LampiranDto), UpdateJurnalDto, ReviewJurnalDto, ListJurnalQueryDto
     ├── common.dto.test.ts            ← IdParamDto
@@ -838,6 +835,70 @@ Semua endpoint jurnal (`/jurnal`, `/jurnal/{id}`, `/jurnal/{id}/review`, `/me/ju
 [![Test](https://github.com/lindaangellina/api-magang/actions/workflows/test.yml/badge.svg)](https://github.com/lindaangellina/api-magang/actions/workflows/test.yml)
 
 <!-- ^ Baris badge di atas ditempel tepat di bawah judul "# API Magang Batch 4" -->
+
+## Catatan: Menyimpan Token, XSS, dan Cookie httpOnly (Minggu 20, Selasa)
+
+### Eksperimen: mencuri refresh token sendiri
+
+Dilakukan di sistem sendiri (localhost) dengan akun sendiri, sebelum migrasi, saat frontend masih menyimpan refresh token di `localStorage`.
+
+1. Login di frontend, lalu DevTools → Application → Local Storage: ada kunci `refreshToken` berisi JWT.
+2. Di Console, `localStorage.getItem("refreshToken")` mengembalikan token itu: JavaScript apa pun di halaman bisa membacanya.
+3. Token disalin ke terminal dan ditukar lewat `curl` ke `POST /auth/refresh` dari luar browser.
+4. Hasil: `HTTP/1.1 200 OK` dengan `accessToken` baru, tanpa password.
+
+**Berapa lama token curian berlaku?** 7 hari sejak login (selisih `exp` dan `iat` pada JWT = 604800 detik), atau sampai dicabut di server lewat logout. Selama itu penyerang bisa meminta access token baru terus-menerus dari komputernya sendiri dan bertindak sebagai korban: membaca profil, membuat, mengubah, dan menghapus jurnal.
+
+### Pilihan penyimpanan token
+
+| Tempat | Terbaca JavaScript (XSS)? | Bertahan setelah reload? | Cocok untuk apa? |
+|---|---|---|---|
+| Variabel / memori JS | Ya, tetapi hanya selama tab terbuka | Tidak | Access token berumur pendek (15 menit) |
+| `localStorage` | Ya, mudah (`localStorage.getItem`) | Ya | Preferensi tampilan (tema, bahasa). Bukan token |
+| `sessionStorage` | Ya | Hanya selama tab | Data sementara non-rahasia (draf form) |
+| Cookie biasa | Ya (`document.cookie`) | Ya | Preferensi sederhana. Bukan token |
+| Cookie `httpOnly` | **Tidak** | Ya | Refresh token (dikirim browser otomatis, dibatasi path dan SameSite) |
+
+**Mengapa access token boleh di memori tetapi refresh token tidak boleh di localStorage?** Access token hanya berlaku 15 menit dan hilang saat tab ditutup, jadi kalau tercuri kerugiannya kecil dan singkat. Refresh token berlaku 7 hari dan bisa menghasilkan access token baru terus-menerus. Kalau ada di `localStorage`, satu skrip XSS cukup untuk membawanya pergi dan memakainya dari mana saja. Di cookie httpOnly, token tidak bisa dibaca atau dibawa keluar oleh skrip.
+
+### Implementasi di backend
+
+- `cookie-parser` dipasang (`app.use(cookieParser())` setelah `express.json`).
+- `src/utils/cookie.ts` memuat `setCookieRefresh` dan `hapusCookieRefresh` dengan satu objek opsi bersama: `httpOnly`, `secure` (dari `COOKIE_SECURE`), `sameSite: "strict"`, `path: /api/v1/auth`, umur 7 hari. `clearCookie` memakai opsi yang sama, terutama `path`; kalau berbeda, browser tidak menghapus cookie.
+- `login`: refresh token hanya di `Set-Cookie`, body hanya `accessToken` dan `peserta`.
+- `refresh`: token dibaca dari cookie lewat `req.cookies` (tipe `any`, diperiksa dulu), tanpa cookie → `401 UNAUTHORIZED`.
+- `logout`: token dicabut dari database, cookie dihapus, respons `204`. Idempoten: tanpa cookie pun tetap 204.
+- `RefreshTokenDto` dan skema `RefreshRequest` dihapus. Dokumen OpenAPI memakai skema keamanan `cookieAuth`, `LoginResponse` tanpa `refreshToken`, dan header `Set-Cookie`. `docs/openapi.json` diekspor ulang.
+- Umur access token memakai `JWT_ACCESS_EXPIRES_IN`.
+
+### Bukti dengan curl (cookie jar)
+
+```bash
+curl -i -c cookies.txt -X POST http://localhost:3000/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"...","password":"..."}'
+type cookies.txt          # baris diawali #HttpOnly_localhost
+curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/refresh   # 200
+curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/logout    # 204, cookie dihapus
+curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/refresh   # 401
+```
+
+Baris `#HttpOnly_localhost  FALSE  /api/v1/auth  FALSE  <waktu>  refreshToken  <token>` menandakan cookie httpOnly dengan path `/api/v1/auth`. Setelah logout baris itu hilang dan refresh mengembalikan `401` dengan pesan "Sesi tidak ditemukan, silakan login".
+
+### Tes
+
+`tests/http/endpoint-tambahan.test.ts` (login mengirim cookie httpOnly tanpa `refreshToken` di body, refresh dengan dan tanpa cookie, token di body diabaikan, logout 204 dan idempoten), `tests/unit/utils/cookie.test.ts` (opsi cookie), dan `tests/integration/auth-flow.test.ts` memakai `request.agent(app)` supaya cookie terbawa seperti browser. Hasil: `npm test` 28 suite, 453 tes lolos; `npm run test:int` 3 suite, 24 tes lolos.
+
+### Kenapa httpOnly belum cukup
+
+httpOnly hanya mencegah skrip **membaca** cookie, bukan **memakainya**. Browser menyertakan cookie secara otomatis pada setiap request ke server yang sama, termasuk request yang dibuat skrip jahat. Skrip XSS tetap bisa memanggil `fetch("/api/v1/auth/refresh", { method: "POST" })`, menerima access token baru di respons, lalu memakainya untuk membaca atau mengubah data korban selama halamannya masih terbuka. Perbedaannya dengan localStorage: penyerang tidak bisa membawa token pulang untuk dipakai berhari-hari dari komputernya sendiri. Karena itu httpOnly adalah pembatas kerusakan, bukan pengganti pencegahan XSS.
+
+Tiga langkah pencegahan XSS (Minggu 18):
+1. Biarkan React meng-escape semua nilai yang ditampilkan (`{nilai}`) dan jangan merakit HTML dari teks pengguna.
+2. Jangan memakai `dangerouslySetInnerHTML`, `innerHTML`, atau `eval` dengan data pengguna.
+3. Validasi dan batasi input di server (DTO), hanya izinkan `http` dan `https` pada URL dari pengguna, dan pasang header keamanan (CSP lewat Helmet).
+
+### Perubahan yang mematahkan klien
+
+Refresh token pindah dari body ke cookie, dan logout berubah dari 200 ke 204. Detail lengkap di `docs/api-conventions.md` bagian 10 "Perubahan yang Mematahkan Klien". Perubahan ini dilakukan di v1 karena satu-satunya klien adalah frontend sendiri.
 
 ## Teknologi
 

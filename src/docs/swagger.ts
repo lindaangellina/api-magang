@@ -15,10 +15,11 @@ export const spec = swaggerJSDoc({
         "seragam; setiap response membawa header `X-Request-Id` untuk pelacakan log.\n\n" +
         "**Cara mencoba endpoint yang terkunci:** daftar lewat `POST /auth/register`, login lewat " +
         "`POST /auth/login`, salin `accessToken` (berlaku 15 menit), klik **Authorize**, lalu tempel " +
-        "tokennya tanpa kata `Bearer`. Setelah kedaluwarsa, login ulang atau tukar refresh token " +
-        "lewat `POST /auth/refresh`.\n\n" +
+        "tokennya tanpa kata `Bearer`. Refresh token tidak ada di body: server " +
+        "menyimpannya di cookie httpOnly saat login, dan browser mengirimnya otomatis ke `POST /auth/refresh`. " +
+        "Setelah access token kedaluwarsa, panggil endpoint itu atau login ulang.\n\n" +
         "**Siapa boleh apa:** endpoint bergembok butuh login. Beberapa endpoint bacaan sengaja " +
-        "publik (daftar dan detail peserta, detail jurnal, `/stats`, health) sehingga tanpa gembok. " +
+        "publik (daftar dan detail peserta, `/stats`, health) sehingga tanpa gembok. Detail jurnal wajib login dan hanya untuk pemilik atau mentor. " +
         "`GET /jurnal` (semua jurnal) khusus mentor. Login tanpa hak yang cukup menghasilkan 403, " +
         "sedangkan tanpa login atau token bermasalah menghasilkan 401.\n\n" +
         "**Format error:** `{ sukses: false, error: { kode, pesan, detail? }, requestId }`. " +

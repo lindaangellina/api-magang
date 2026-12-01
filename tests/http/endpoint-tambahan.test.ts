@@ -61,7 +61,7 @@ describe("POST /auth/login, refresh, logout", () => {
     expect(res.body.error.pesan).toBe("Email atau password salah");
   });
 
-  it("login sukses: 200 dengan token dan peserta tanpa password", async () => {
+  it("login sukses: access token di body, refresh token HANYA di cookie httpOnly", async () => {
     jest.mocked(authService.login).mockResolvedValue({
       accessToken: "ACCESS", refreshToken: "REFRESH",
       peserta: { id: 1, nama: "Budi", email: "budi@mail.com", password: "HASH_RAHASIA" },
@@ -70,33 +70,62 @@ describe("POST /auth/login, refresh, logout", () => {
     const res = await request(app).post("/api/v1/auth/login").send({ email: "budi@mail.com", password: "benar123" });
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ accessToken: "ACCESS", refreshToken: "REFRESH" });
+    expect(res.body.data).toMatchObject({ accessToken: "ACCESS" });
+    expect(res.body.data).not.toHaveProperty("refreshToken");
+    expect(JSON.stringify(res.body)).not.toContain("REFRESH");
     expect(JSON.stringify(res.body)).not.toContain("HASH_RAHASIA");
+
+    const cookie = (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("refreshToken="));
+    expect(cookie).toBeDefined();
+    expect(cookie).toContain("refreshToken=REFRESH");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Strict");
+    expect(cookie).toContain("Path=/api/v1/auth");
   });
 
-  it("refresh sukses: 200 dengan access token baru", async () => {
+  it("refresh sukses: cookie dibaca, 200 dengan access token baru", async () => {
     jest.mocked(authService.refresh).mockResolvedValue({ accessToken: "ACCESS_BARU" } as never);
 
-    const res = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: "REFRESH" });
+    const res = await request(app).post("/api/v1/auth/refresh").set("Cookie", "refreshToken=REFRESH");
 
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ accessToken: "ACCESS_BARU" });
+    expect(authService.refresh).toHaveBeenCalledWith("REFRESH");
   });
 
-  it("refresh tanpa refreshToken: 422 dan service tidak dipanggil", async () => {
-    const res = await request(app).post("/api/v1/auth/refresh").send({});
+  it("refresh tanpa cookie: 401 UNAUTHORIZED dan service tidak dipanggil", async () => {
+    const res = await request(app).post("/api/v1/auth/refresh");
 
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(401);
+    expect(res.body.error.kode).toBe("UNAUTHORIZED");
     expect(authService.refresh).not.toHaveBeenCalled();
   });
 
-  it("logout: 200 dan service menerima refreshToken yang dikirim", async () => {
+  it("refresh: token di body diabaikan (hanya cookie yang dipercaya)", async () => {
+    const res = await request(app).post("/api/v1/auth/refresh").send({ refreshToken: "REFRESH" });
+
+    expect(res.status).toBe(401);
+    expect(authService.refresh).not.toHaveBeenCalled();
+  });
+
+  it("logout: 204 tanpa isi, service menerima token dari cookie, cookie dihapus", async () => {
     jest.mocked(authService.logout).mockResolvedValue(undefined as never);
 
-    const res = await request(app).post("/api/v1/auth/logout").send({ refreshToken: "REFRESH" });
+    const res = await request(app).post("/api/v1/auth/logout").set("Cookie", "refreshToken=REFRESH");
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(204);
+    expect(res.text).toBe("");
     expect(authService.logout).toHaveBeenCalledWith("REFRESH");
+    const hapus = (res.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("refreshToken="));
+    expect(hapus).toContain("Path=/api/v1/auth");
+    expect(hapus).toMatch(/Expires=Thu, 01 Jan 1970/);
+  });
+
+  it("logout tanpa cookie: tetap 204 (idempoten) dan service tidak dipanggil", async () => {
+    const res = await request(app).post("/api/v1/auth/logout");
+
+    expect(res.status).toBe(204);
+    expect(authService.logout).not.toHaveBeenCalled();
   });
 });
 

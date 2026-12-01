@@ -2,7 +2,7 @@ import { Router } from "express";
 import * as authController from "../controllers/auth.controller";
 import { validasi } from "../middlewares/validasi.middleware";
 import { loginLimiter } from "../middlewares/rateLimit.middleware";
-import { LoginDto, RefreshTokenDto, RegisterDto } from "../dto/auth.dto";
+import { LoginDto, RegisterDto } from "../dto/auth.dto";
 
 const router = Router();
 
@@ -72,11 +72,15 @@ router.post("/register", validasi(RegisterDto), authController.register);
  * /auth/login:
  *   post:
  *     tags: [Auth]
- *     summary: Login dan dapatkan access token serta refresh token
+ *     summary: Login; access token di body, refresh token di cookie httpOnly
  *     description: |
  *       Pesan error SAMA untuk email yang tidak terdaftar maupun password yang salah
  *       (supaya penyerang tidak bisa menebak email mana yang valid).
  *       Dibatasi 10 percobaan gagal per 15 menit per IP; login yang berhasil tidak dihitung.
+ *
+ *       **Refresh token TIDAK ada di body.** Server mengirimnya lewat header `Set-Cookie`
+ *       (`refreshToken`; HttpOnly, SameSite=Strict, Path=/api/v1/auth, berlaku 7 hari, Secure di produksi)
+ *       sehingga tidak terbaca JavaScript. Browser mengirimnya kembali otomatis ke `/auth/refresh` dan `/auth/logout`.
  *     security: []
  *     requestBody:
  *       required: true
@@ -96,6 +100,12 @@ router.post("/register", validasi(RegisterDto), authController.register);
  *         headers:
  *           X-Request-Id:
  *             $ref: '#/components/headers/XRequestId'
+ *           Set-Cookie:
+ *             description: |
+ *               Cookie `refreshToken` (HttpOnly; SameSite=Strict; Path=/api/v1/auth; Max-Age 7 hari;
+ *               Secure di produksi). Nilainya tidak pernah muncul di body.
+ *             schema:
+ *               type: string
  *         content:
  *           application/json:
  *             schema:
@@ -124,23 +134,17 @@ router.post("/login", loginLimiter, validasi(LoginDto), authController.login);
  * /auth/refresh:
  *   post:
  *     tags: [Auth]
- *     summary: Tukar refresh token dengan access token baru
+ *     summary: Minta access token baru memakai cookie refresh token
  *     description: |
- *       Refresh token harus masih berlaku dan masih tersimpan di server
+ *       Refresh token dibaca dari cookie `refreshToken` (httpOnly) yang dikirim browser otomatis;
+ *       **endpoint ini tidak punya body**. Token harus masih berlaku dan masih tersimpan di server
  *       (belum dicabut lewat logout). Yang dikembalikan hanya access token baru;
  *       refresh token tidak diganti.
- *     security: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/RefreshRequest'
- *           examples:
- *             refreshToken:
- *               summary: Refresh token dari hasil login
- *               value:
- *                 refreshToken: tempel-refresh-token-dari-login
+ *
+ *       **Mencoba di Swagger UI:** login dulu lewat `POST /auth/login` di halaman ini supaya cookie
+ *       tersimpan di browser, lalu Try it out di sini. Cookie tidak perlu (dan tidak bisa) ditempel manual.
+ *     security:
+ *       - cookieAuth: []
  *     responses:
  *       '200':
  *         description: Access token baru berhasil dibuat
@@ -152,12 +156,20 @@ router.post("/login", loginLimiter, validasi(LoginDto), authController.login);
  *             schema:
  *               $ref: '#/components/schemas/RefreshResponse'
  *       '401':
- *         description: Refresh token kedaluwarsa, tidak valid, atau sudah dicabut
+ *         description: Cookie tidak ada, atau refresh token kedaluwarsa, tidak valid, atau sudah dicabut
  *         content:
  *           application/json:
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse'
  *             examples:
+ *               tanpaCookie:
+ *                 summary: Cookie refreshToken tidak dikirim
+ *                 value:
+ *                   sukses: false
+ *                   error:
+ *                     kode: UNAUTHORIZED
+ *                     pesan: Sesi tidak ditemukan, silakan login
+ *                   requestId: b7a1c9e2-4f6d-4a9b-8d3e-1c2f5a7e9b10
  *               kedaluwarsa:
  *                 summary: Refresh token kedaluwarsa
  *                 value:
@@ -182,46 +194,35 @@ router.post("/login", loginLimiter, validasi(LoginDto), authController.login);
  *                     kode: UNAUTHORIZED
  *                     pesan: Refresh token tidak dikenali atau sudah dicabut
  *                   requestId: b7a1c9e2-4f6d-4a9b-8d3e-1c2f5a7e9b10
- *       '422':
- *         $ref: '#/components/responses/ValidationError'
  */
-router.post("/refresh", validasi(RefreshTokenDto), authController.refresh);
+router.post("/refresh", authController.refresh);
 
 /**
  * @openapi
  * /auth/logout:
  *   post:
  *     tags: [Auth]
- *     summary: Logout dengan mencabut refresh token
+ *     summary: Logout dengan mencabut refresh token dan menghapus cookie
  *     description: |
- *       Menghapus refresh token dari server sehingga tidak bisa dipakai lagi di `/auth/refresh`.
+ *       Menghapus refresh token (dari cookie) di server sehingga tidak bisa dipakai lagi di
+ *       `/auth/refresh`, lalu menghapus cookie di browser. **Tidak punya body.**
  *       Access token yang sudah terbit tetap berlaku sampai kedaluwarsa (maksimal 15 menit).
- *       Token yang tidak dikenal tetap menghasilkan 200.
- *     security: []
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             $ref: '#/components/schemas/RefreshRequest'
- *           examples:
- *             refreshToken:
- *               summary: Refresh token dari hasil login
- *               value:
- *                 refreshToken: tempel-refresh-token-dari-login
+ *
+ *       Idempoten: tanpa cookie, atau dengan token yang tidak dikenal, hasilnya tetap 204.
+ *       Karena itu endpoint ini tidak punya respons 401.
+ *     security:
+ *       - cookieAuth: []
  *     responses:
- *       '200':
- *         description: Logout berhasil (data bernilai null)
+ *       '204':
+ *         description: Logout berhasil (tanpa isi). Cookie dihapus lewat header Set-Cookie
  *         headers:
  *           X-Request-Id:
  *             $ref: '#/components/headers/XRequestId'
- *         content:
- *           application/json:
+ *           Set-Cookie:
+ *             description: Cookie `refreshToken` dikosongkan dan kedaluwarsa (atribut path sama dengan saat dibuat)
  *             schema:
- *               $ref: '#/components/schemas/MessageResponse'
- *       '422':
- *         $ref: '#/components/responses/ValidationError'
+ *               type: string
  */
-router.post("/logout", validasi(RefreshTokenDto), authController.logout);
+router.post("/logout", authController.logout);
 
 export default router;

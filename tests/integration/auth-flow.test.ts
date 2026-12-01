@@ -36,12 +36,19 @@ describe("Alur autentikasi lengkap (database sungguhan)", () => {
     expect(reg.body.data).not.toHaveProperty("password");
 
     // 2. Login
-    const login = await request(app)
+    // agent = "browser" tiruan: menyimpan cookie dari Set-Cookie dan mengirimnya kembali otomatis
+    const agent = request.agent(app);
+    const login = await agent
       .post("/api/v1/auth/login")
       .send({ email: akun.email, password: akun.password });
     expect(login.status).toBe(200);
-    const { accessToken, refreshToken } = login.body.data;
+    const { accessToken } = login.body.data;
     expect(accessToken).toEqual(expect.any(String));
+    // refresh token tidak boleh ada di body, hanya di cookie httpOnly
+    expect(login.body.data).not.toHaveProperty("refreshToken");
+    const cookieLogin = (login.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("refreshToken="));
+    expect(cookieLogin).toContain("HttpOnly");
+    expect(cookieLogin).toContain("SameSite=Strict");
 
     // 3. Akses profil sendiri
     const me = await request(app).get("/api/v1/me").set("Authorization", `Bearer ${accessToken}`);
@@ -58,17 +65,21 @@ describe("Alur autentikasi lengkap (database sungguhan)", () => {
     const dariDb = await AppDataSource.getRepository(Peserta).findOneByOrFail({ email: akun.email });
     expect(dariDb.role).toBe("peserta");
 
-    // 5. Refresh berhasil
-    const refresh = await request(app).post("/api/v1/auth/refresh").send({ refreshToken });
+    // 5. Refresh berhasil: tanpa body, cookie dikirim agent otomatis
+    const refresh = await agent.post("/api/v1/auth/refresh");
     expect(refresh.status).toBe(200);
     expect(refresh.body.data.accessToken).toEqual(expect.any(String));
 
-    // 6. Logout, lalu refresh token yang sama harus ditolak
-    const logout = await request(app).post("/api/v1/auth/logout").send({ refreshToken });
-    expect([200, 204]).toContain(logout.status);
+    // 6. Logout (204, cookie dihapus), lalu refresh harus ditolak
+    const logout = await agent.post("/api/v1/auth/logout");
+    expect(logout.status).toBe(204);
 
-    const refreshLagi = await request(app).post("/api/v1/auth/refresh").send({ refreshToken });
+    const refreshLagi = await agent.post("/api/v1/auth/refresh");
     expect(refreshLagi.status).toBe(401);
+
+    // 7. Tanpa cookie sama sekali (klien lain) juga 401
+    const tanpaCookie = await request(app).post("/api/v1/auth/refresh");
+    expect(tanpaCookie.status).toBe(401);
   });
 
   it("menolak email duplikat walau beda huruf besar dan spasi (409)", async () => {

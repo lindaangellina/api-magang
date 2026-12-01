@@ -10,8 +10,8 @@ Semua path diawali `/api/v1`. Kolom "Error" memuat status error yang mungkin mun
 |---|---|---|---|---|---|---|
 | POST | /auth/register | Tidak | - | 201 + Location | 409, 422 | ✅ 201, 409, 422; 409 race (integrasi) |
 | POST | /auth/login | Tidak | - | 200 | 401, 422, 429 | ✅ 200, 401, 429; alur penuh (integrasi) |
-| POST | /auth/refresh | Tidak (refreshToken di body) | - | 200 | 401, 422 | ✅ 200, 422; 401 setelah logout (integrasi) |
-| POST | /auth/logout | Tidak (refreshToken di body) | - | 200 | 422 | ✅ 200 |
+| POST | /auth/refresh | Cookie refreshToken (tanpa body) | - | 200 | 401 | ✅ 200, 401 tanpa cookie; 401 setelah logout (integrasi) |
+| POST | /auth/logout | Cookie refreshToken (tanpa body) | - | 204 | - (idempoten) | ✅ 204 dengan dan tanpa cookie |
 | GET | /me | Ya | peserta, mentor | 200 | 401, 404 | ✅ 200, 401 (3 jenis) |
 | PATCH | /me | Ya | peserta, mentor | 200 | 401, 404, 422 | ✅ 422 mass assignment |
 | GET | /me/jurnal | Ya | peserta, mentor | 200 | 401 | ✅ 200 |
@@ -41,8 +41,8 @@ Setiap endpoint yang menerima input harus lewat DTO. Tanda `-` berarti endpoint 
 |---|---|---|---|---|
 | POST | /auth/register | `RegisterDto` | - | - |
 | POST | /auth/login | `LoginDto` | - | - |
-| POST | /auth/refresh | `RefreshTokenDto` | - | - |
-| POST | /auth/logout | `RefreshTokenDto` | - | - |
+| POST | /auth/refresh | - (cookie) | - | - |
+| POST | /auth/logout | - (cookie) | - | - |
 | GET | /me | - | - | - |
 | PATCH | /me | `UpdateProfilDto` | - | - |
 | GET | /me/jurnal | - | - | - (`pesertaId` dari token) |

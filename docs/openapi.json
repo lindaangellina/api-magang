@@ -3,7 +3,7 @@
   "info": {
     "title": "API Magang Batch 4",
     "version": "1.0.0",
-    "description": "REST API untuk program magang PT Nawasena Insan Permata.\n\nSemua endpoint berada di bawah `/api/v1`. Format response sukses dan error seragam; setiap response membawa header `X-Request-Id` untuk pelacakan log.\n\n**Cara mencoba endpoint yang terkunci:** daftar lewat `POST /auth/register`, login lewat `POST /auth/login`, salin `accessToken` (berlaku 15 menit), klik **Authorize**, lalu tempel tokennya tanpa kata `Bearer`. Setelah kedaluwarsa, login ulang atau tukar refresh token lewat `POST /auth/refresh`.\n\n**Siapa boleh apa:** endpoint bergembok butuh login. Beberapa endpoint bacaan sengaja publik (daftar dan detail peserta, detail jurnal, `/stats`, health) sehingga tanpa gembok. `GET /jurnal` (semua jurnal) khusus mentor. Login tanpa hak yang cukup menghasilkan 403, sedangkan tanpa login atau token bermasalah menghasilkan 401.\n\n**Format error:** `{ sukses: false, error: { kode, pesan, detail? }, requestId }`. Input yang tidak valid menghasilkan 422 dengan `detail` per field; `requestId` sama dengan header `X-Request-Id` dan berguna saat melapor masalah."
+    "description": "REST API untuk program magang PT Nawasena Insan Permata.\n\nSemua endpoint berada di bawah `/api/v1`. Format response sukses dan error seragam; setiap response membawa header `X-Request-Id` untuk pelacakan log.\n\n**Cara mencoba endpoint yang terkunci:** daftar lewat `POST /auth/register`, login lewat `POST /auth/login`, salin `accessToken` (berlaku 15 menit), klik **Authorize**, lalu tempel tokennya tanpa kata `Bearer`. Refresh token tidak ada di body: server menyimpannya di cookie httpOnly saat login, dan browser mengirimnya otomatis ke `POST /auth/refresh`. Setelah access token kedaluwarsa, panggil endpoint itu atau login ulang.\n\n**Siapa boleh apa:** endpoint bergembok butuh login. Beberapa endpoint bacaan sengaja publik (daftar dan detail peserta, `/stats`, health) sehingga tanpa gembok. Detail jurnal wajib login dan hanya untuk pemilik atau mentor. `GET /jurnal` (semua jurnal) khusus mentor. Login tanpa hak yang cukup menghasilkan 403, sedangkan tanpa login atau token bermasalah menghasilkan 401.\n\n**Format error:** `{ sukses: false, error: { kode, pesan, detail? }, requestId }`. Input yang tidak valid menghasilkan 422 dengan `detail` per field; `requestId` sama dengan header `X-Request-Id` dan berguna saat melapor masalah."
   },
   "servers": [
     {
@@ -18,6 +18,12 @@
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "description": "Tempel access token dari POST /auth/login (tanpa kata Bearer)."
+      },
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "refreshToken",
+        "description": "Refresh token dalam cookie httpOnly yang diset server saat POST /auth/login. Dikirim otomatis oleh browser (hanya ke /api/v1/auth); tidak perlu ditempel manual."
       }
     },
     "parameters": {
@@ -328,20 +334,6 @@
             "format": "password",
             "writeOnly": true,
             "maxLength": 72
-          }
-        }
-      },
-      "RefreshRequest": {
-        "type": "object",
-        "required": [
-          "refreshToken"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "refreshToken": {
-            "type": "string",
-            "maxLength": 2048,
-            "description": "Refresh token dari POST /auth/login"
           }
         }
       },
@@ -884,17 +876,12 @@
             "type": "object",
             "required": [
               "accessToken",
-              "refreshToken",
               "peserta"
             ],
             "properties": {
               "accessToken": {
                 "type": "string",
                 "description": "Berlaku 15 menit"
-              },
-              "refreshToken": {
-                "type": "string",
-                "description": "Berlaku 7 hari, tukarkan di /auth/refresh"
               },
               "peserta": {
                 "$ref": "#/components/schemas/Peserta"
@@ -906,7 +893,7 @@
     },
     "responses": {
       "Unauthorized": {
-        "description": "Belum login, token tidak valid, atau token kedaluwarsa. Kalau kodenya TOKEN_EXPIRED, tukar refresh token lewat POST /auth/refresh atau login ulang",
+        "description": "Belum login, token tidak valid, atau token kedaluwarsa. Kalau kodenya TOKEN_EXPIRED, panggil POST /auth/refresh (cookie refresh token ikut otomatis) atau login ulang",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/XRequestId"
@@ -2464,8 +2451,8 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Login dan dapatkan access token serta refresh token",
-        "description": "Pesan error SAMA untuk email yang tidak terdaftar maupun password yang salah\n(supaya penyerang tidak bisa menebak email mana yang valid).\nDibatasi 10 percobaan gagal per 15 menit per IP; login yang berhasil tidak dihitung.\n",
+        "summary": "Login; access token di body, refresh token di cookie httpOnly",
+        "description": "Pesan error SAMA untuk email yang tidak terdaftar maupun password yang salah\n(supaya penyerang tidak bisa menebak email mana yang valid).\nDibatasi 10 percobaan gagal per 15 menit per IP; login yang berhasil tidak dihitung.\n\n**Refresh token TIDAK ada di body.** Server mengirimnya lewat header `Set-Cookie`\n(`refreshToken`; HttpOnly, SameSite=Strict, Path=/api/v1/auth, berlaku 7 hari, Secure di produksi)\nsehingga tidak terbaca JavaScript. Browser mengirimnya kembali otomatis ke `/auth/refresh` dan `/auth/logout`.\n",
         "security": [],
         "requestBody": {
           "required": true,
@@ -2492,6 +2479,12 @@
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/XRequestId"
+              },
+              "Set-Cookie": {
+                "description": "Cookie `refreshToken` (HttpOnly; SameSite=Strict; Path=/api/v1/auth; Max-Age 7 hari;\nSecure di produksi). Nilainya tidak pernah muncul di body.\n",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -2534,27 +2527,13 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Tukar refresh token dengan access token baru",
-        "description": "Refresh token harus masih berlaku dan masih tersimpan di server\n(belum dicabut lewat logout). Yang dikembalikan hanya access token baru;\nrefresh token tidak diganti.\n",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshRequest"
-              },
-              "examples": {
-                "refreshToken": {
-                  "summary": "Refresh token dari hasil login",
-                  "value": {
-                    "refreshToken": "tempel-refresh-token-dari-login"
-                  }
-                }
-              }
-            }
+        "summary": "Minta access token baru memakai cookie refresh token",
+        "description": "Refresh token dibaca dari cookie `refreshToken` (httpOnly) yang dikirim browser otomatis;\n**endpoint ini tidak punya body**. Token harus masih berlaku dan masih tersimpan di server\n(belum dicabut lewat logout). Yang dikembalikan hanya access token baru;\nrefresh token tidak diganti.\n\n**Mencoba di Swagger UI:** login dulu lewat `POST /auth/login` di halaman ini supaya cookie\ntersimpan di browser, lalu Try it out di sini. Cookie tidak perlu (dan tidak bisa) ditempel manual.\n",
+        "security": [
+          {
+            "cookieAuth": []
           }
-        },
+        ],
         "responses": {
           "200": {
             "description": "Access token baru berhasil dibuat",
@@ -2572,13 +2551,24 @@
             }
           },
           "401": {
-            "description": "Refresh token kedaluwarsa, tidak valid, atau sudah dicabut",
+            "description": "Cookie tidak ada, atau refresh token kedaluwarsa, tidak valid, atau sudah dicabut",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
                 },
                 "examples": {
+                  "tanpaCookie": {
+                    "summary": "Cookie refreshToken tidak dikirim",
+                    "value": {
+                      "sukses": false,
+                      "error": {
+                        "kode": "UNAUTHORIZED",
+                        "pesan": "Sesi tidak ditemukan, silakan login"
+                      },
+                      "requestId": "b7a1c9e2-4f6d-4a9b-8d3e-1c2f5a7e9b10"
+                    }
+                  },
                   "kedaluwarsa": {
                     "summary": "Refresh token kedaluwarsa",
                     "value": {
@@ -2615,9 +2605,6 @@
                 }
               }
             }
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
           }
         }
       }
@@ -2627,45 +2614,27 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Logout dengan mencabut refresh token",
-        "description": "Menghapus refresh token dari server sehingga tidak bisa dipakai lagi di `/auth/refresh`.\nAccess token yang sudah terbit tetap berlaku sampai kedaluwarsa (maksimal 15 menit).\nToken yang tidak dikenal tetap menghasilkan 200.\n",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshRequest"
-              },
-              "examples": {
-                "refreshToken": {
-                  "summary": "Refresh token dari hasil login",
-                  "value": {
-                    "refreshToken": "tempel-refresh-token-dari-login"
-                  }
-                }
-              }
-            }
+        "summary": "Logout dengan mencabut refresh token dan menghapus cookie",
+        "description": "Menghapus refresh token (dari cookie) di server sehingga tidak bisa dipakai lagi di\n`/auth/refresh`, lalu menghapus cookie di browser. **Tidak punya body.**\nAccess token yang sudah terbit tetap berlaku sampai kedaluwarsa (maksimal 15 menit).\n\nIdempoten: tanpa cookie, atau dengan token yang tidak dikenal, hasilnya tetap 204.\nKarena itu endpoint ini tidak punya respons 401.\n",
+        "security": [
+          {
+            "cookieAuth": []
           }
-        },
+        ],
         "responses": {
-          "200": {
-            "description": "Logout berhasil (data bernilai null)",
+          "204": {
+            "description": "Logout berhasil (tanpa isi). Cookie dihapus lewat header Set-Cookie",
             "headers": {
               "X-Request-Id": {
                 "$ref": "#/components/headers/XRequestId"
-              }
-            },
-            "content": {
-              "application/json": {
+              },
+              "Set-Cookie": {
+                "description": "Cookie `refreshToken` dikosongkan dan kedaluwarsa (atribut path sama dengan saat dibuat)",
                 "schema": {
-                  "$ref": "#/components/schemas/MessageResponse"
+                  "type": "string"
                 }
               }
             }
-          },
-          "422": {
-            "$ref": "#/components/responses/ValidationError"
           }
         }
       }

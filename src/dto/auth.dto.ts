@@ -62,11 +62,3 @@ export class LoginDto {
   @MaxLength(72, { message: "Password maksimal 72 karakter" })
   password!: string;
 }
-
-// Untuk POST /auth/refresh dan POST /auth/logout (menggantikan validasiRefreshToken manual)
-export class RefreshTokenDto {
-  @IsString({ message: "refreshToken harus berupa teks" })
-  @IsNotEmpty({ message: "refreshToken wajib diisi" })
-  @MaxLength(2048, { message: "refreshToken maksimal 2048 karakter" })
-  refreshToken!: string;
-}

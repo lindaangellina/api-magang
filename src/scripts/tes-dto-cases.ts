@@ -118,12 +118,11 @@ function tabel(baris: Baris[]): string {
   );
 }
 
-async function masuk(email: string, password: string): Promise<{ token: string; refresh: string; id: number; role: string }> {
+async function masuk(email: string, password: string): Promise<{ token: string; id: number; role: string }> {
   const h = await panggil({ label: "login", metode: "POST", path: "/auth/login", body: { email, password }, status: 200 });
   if (h.status !== 200) throw new Error(`Login ${email} gagal: HTTP ${h.status} ${JSON.stringify(h.body)}`);
   return {
     token: h.body.data.accessToken as string,
-    refresh: h.body.data.refreshToken as string,
     id: h.body.data.peserta.id as number,
     role: h.body.data.peserta.role as string,
   };
@@ -144,7 +143,6 @@ async function main(): Promise<void> {
   });
   if (reg.status !== 201) throw new Error(`Persiapan gagal (register): ${JSON.stringify(reg.body)}`);
   const A = await masuk(emailA, "Rahasia123");
-  const refreshUntukLogout = (await masuk(emailA, "Rahasia123")).refresh;
 
   const j = await panggil({
     label: "setup jurnal",
@@ -223,27 +221,8 @@ async function main(): Promise<void> {
     ],
   });
 
-  const rt = (label: string, path: string, body: unknown, status: number, field?: string): Kasus => ({
-    label, metode: "POST", path, body, status, field,
-  });
-  grup.push({
-    dto: "RefreshTokenDto",
-    endpoint: "POST /auth/refresh dan POST /auth/logout (body)",
-    valid: [
-      rt("refresh dengan token sah", "/auth/refresh", { refreshToken: A.refresh }, 200),
-      rt("refresh lagi dengan token yang sama", "/auth/refresh", { refreshToken: A.refresh }, 200),
-      rt("logout dengan token sah", "/auth/logout", { refreshToken: refreshUntukLogout }, 200),
-    ],
-    tidakValid: [
-      rt("body kosong", "/auth/refresh", {}, 422, "refreshToken"),
-      rt("refreshToken berupa angka", "/auth/refresh", { refreshToken: 123 }, 422, "refreshToken"),
-      rt("refreshToken kosong", "/auth/refresh", { refreshToken: "" }, 422, "refreshToken"),
-      rt("refreshToken berupa array", "/auth/logout", { refreshToken: ["a"] }, 422, "refreshToken"),
-      rt("refreshToken null", "/auth/logout", { refreshToken: null }, 422, "refreshToken"),
-      rt("refreshToken 5000 karakter", "/auth/refresh", { refreshToken: x(5000) }, 422, "refreshToken"),
-      rt("properti asing", "/auth/refresh", { refreshToken: A.refresh, role: "mentor" }, 422, "role"),
-    ],
-  });
+  // RefreshTokenDto sudah tidak ada: refresh token pindah ke cookie httpOnly (Minggu 20 Selasa),
+  // jadi /auth/refresh dan /auth/logout tidak punya body untuk divalidasi.
 
   const cp = (label: string, body: unknown, status: number, field?: string): Kasus => ({
     label, metode: "POST", path: "/peserta", body, status, field,

@@ -14,6 +14,14 @@ export const components = {
       bearerFormat: "JWT",
       description: "Tempel access token dari POST /auth/login (tanpa kata Bearer).",
     },
+    cookieAuth: {
+      type: "apiKey",
+      in: "cookie",
+      name: "refreshToken",
+      description:
+        "Refresh token dalam cookie httpOnly yang diset server saat POST /auth/login. " +
+        "Dikirim otomatis oleh browser (hanya ke /api/v1/auth); tidak perlu ditempel manual.",
+    },
   },
 
   parameters: {
@@ -140,15 +148,6 @@ export const components = {
       properties: {
         email: { type: "string", format: "email", maxLength: 254, example: "budi@mail.com" },
         password: { type: "string", format: "password", writeOnly: true, maxLength: 72 },
-      },
-    },
-
-    RefreshRequest: {
-      type: "object",
-      required: ["refreshToken"],
-      additionalProperties: false,
-      properties: {
-        refreshToken: { type: "string", maxLength: 2048, description: "Refresh token dari POST /auth/login" },
       },
     },
 
@@ -316,17 +315,17 @@ export const components = {
     }),
     LoginResponse: bungkusSukses({
       type: "object",
-      required: ["accessToken", "refreshToken", "peserta"],
+      required: ["accessToken", "peserta"],
       properties: {
+        // Refresh token TIDAK ada di body: dikirim lewat cookie httpOnly (header Set-Cookie)
         accessToken: { type: "string", description: "Berlaku 15 menit" },
-        refreshToken: { type: "string", description: "Berlaku 7 hari, tukarkan di /auth/refresh" },
         peserta: ref("Peserta"),
       },
     }),
   },
 
   responses: {
-    Unauthorized: responsError("Belum login, token tidak valid, atau token kedaluwarsa. Kalau kodenya TOKEN_EXPIRED, tukar refresh token lewat POST /auth/refresh atau login ulang", {
+    Unauthorized: responsError("Belum login, token tidak valid, atau token kedaluwarsa. Kalau kodenya TOKEN_EXPIRED, panggil POST /auth/refresh (cookie refresh token ikut otomatis) atau login ulang", {
       tokenHilang: { summary: "Token tidak dikirim", value: contohError("UNAUTHORIZED", "Silakan login terlebih dahulu") },
       tokenKedaluwarsa: { summary: "Access token kedaluwarsa", value: contohError("TOKEN_EXPIRED", "Token sudah kedaluwarsa") },
       tokenPalsu: { summary: "Token tidak valid", value: contohError("INVALID_TOKEN", "Token tidak valid") },

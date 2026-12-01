@@ -29,8 +29,17 @@ export const config = {
   jwt: {
     secret: wajibAda("JWT_SECRET"),
     expiresIn: opsional("JWT_EXPIRES_IN", "15m"),
+    // Umur access token bisa diatur sendiri (mis. 10s saat menguji penyegaran otomatis).
+    // Bila tidak diisi, memakai JWT_EXPIRES_IN yang sudah ada.
+    accessExpiresIn: opsional("JWT_ACCESS_EXPIRES_IN", opsional("JWT_EXPIRES_IN", "15m")),
     refreshSecret: wajibAda("JWT_REFRESH_SECRET"),
     refreshExpiresIn: opsional("JWT_REFRESH_EXPIRES_IN", "7d"),
+  },
+  cookie: {
+    // Produksi: wajib secure (HTTPS). Jika kelak menjalankan mode production di http://localhost
+    // (Minggu 24), atur COOKIE_SECURE=false agar cookie tetap diterima browser.
+    // isProd belum terdefinisi di titik ini, jadi NODE_ENV dibaca langsung.
+    secure: opsional("COOKIE_SECURE", process.env.NODE_ENV === "production" ? "true" : "false") === "true",
   },
   cors: {
     origins: opsional("CORS_ORIGINS", "http://localhost:5173")
