@@ -931,3 +931,13 @@ npm run docs:export
 - **Migration, bukan `synchronize`:** perubahan skema tercatat, bisa diulang, dan aman untuk dijalankan di lingkungan lain.
 - **Format error seragam dengan `requestId`:** setiap error bisa dilacak ke baris log yang sama.
 - **Dokumentasi dijaga test otomatis:** batas schema dicocokkan dengan DTO dan setiap endpoint diperiksa, sehingga dokumen tidak diam-diam melenceng dari kode.
+
+## Docker (Minggu 24)
+Image dibangun multi-stage (`node:22-alpine`, jalan sebagai user `node`, tanpa `.env` di dalam image).
+Ukuran: 444 MB (multi-stage) vs 561 MB (tanpa multi-stage).
+
+docker build -t jurnal-api .
+docker run -d --name api-uji --env-file .env jurnal-api
+
+Endpoint cek kesehatan sudah ada: `GET /api/v1/health` (hidup) dan `GET /api/v1/health/ready` (cek database), keduanya tanpa login dan sudah dites.
+Dijalankan sendirian, API gagal start karena `localhost` di dalam container bukan database laptop; ini diselesaikan Compose.
