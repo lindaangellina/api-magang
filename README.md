@@ -38,7 +38,6 @@ COOKIE_SECURE=false
 ```
 
 `JWT_SECRET` dan `JWT_REFRESH_SECRET` harus string acak yang panjang dan **berbeda satu sama lain**. Generate dengan:
-
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
@@ -64,7 +63,6 @@ Project ini menggunakan `synchronize: false`. Semua perubahan struktur tabel (sk
 Langkah lengkap menyiapkan database setelah clone repo (misal di komputer baru atau anggota tim baru):
 
 1. **Clone repo dan install dependencies**
-
 ```bash
    git clone <url-repo>
    cd api-magang
@@ -74,7 +72,6 @@ Langkah lengkap menyiapkan database setelah clone repo (misal di komputer baru a
 2. **Siapkan file `.env`**: salin `.env.example` menjadi `.env`, lalu isi kredensial database dan JWT secret sesuai komputer masing-masing.
 
 3. **Buat database kosong**
-
 ```bash
    psql -U postgres
    CREATE DATABASE magang_db;
@@ -82,31 +79,24 @@ Langkah lengkap menyiapkan database setelah clone repo (misal di komputer baru a
 ```
 
 4. **Jalankan semua migration**
-
 ```bash
    npm run migration:run
 ```
-
-Ini membuat seluruh tabel (`peserta`, `jurnal_harian`, `mentor`, `skill`, `peserta_skill`, `refresh_token`) beserta relasi dan foreign key-nya, sesuai urutan migration, tanpa perlu `synchronize: true`.
+   Ini membuat seluruh tabel (`peserta`, `jurnal_harian`, `mentor`, `skill`, `peserta_skill`, `refresh_token`) beserta relasi dan foreign key-nya, sesuai urutan migration, tanpa perlu `synchronize: true`.
 
 5. **Jalankan server**
-
 ```bash
    npm run dev
 ```
-
-Jika berhasil, muncul log `Database terhubung` dan `Server berjalan di http://localhost:3000`.
+   Jika berhasil, muncul log `Database terhubung` dan `Server berjalan di http://localhost:3000`.
 
 6. **Verifikasi**
-
 ```bash
    curl http://localhost:3000/api/v1/health/ready
 ```
-
-Harus mengembalikan `{"status":"ready","database":"up"}`. Data tetap tersimpan meskipun server atau PostgreSQL di-restart, karena semua data ada di database.
+   Harus mengembalikan `{"status":"ready","database":"up"}`. Data tetap tersimpan meskipun server atau PostgreSQL di-restart, karena semua data ada di database.
 
 ### Perintah migration yang sering dipakai
-
 - `npm run migration:run`: jalankan migration yang belum dieksekusi
 - `npm run migration:revert`: batalkan migration terakhir yang dijalankan
 - `npm run migration:generate -- src/migrations/NamaMigration`: buat migration baru setelah entity diubah
@@ -120,7 +110,6 @@ Path lama tanpa versi (misalnya `/api/peserta`) sudah tidak ada dan mengembalika
 ## Autentikasi
 
 API ini memakai JWT dengan dua jenis token:
-
 - **Access token**: umur pendek (15 menit), dikirim di header `Authorization: Bearer <token>` untuk tiap request ke endpoint yang terproteksi.
 - **Refresh token**: umur panjang (7 hari), disimpan di database (tabel `refresh_token`) sehingga bisa dicabut saat logout. Dipakai khusus untuk menukar access token baru tanpa perlu login ulang. Refresh token **tidak pernah ada di body**: server menaruhnya di cookie `httpOnly` (`SameSite=Strict`, `Path=/api/v1/auth`, `Secure` di production) sehingga tidak terbaca JavaScript di browser.
 
@@ -128,23 +117,20 @@ Saat access token kedaluwarsa, API mengembalikan `401` dengan `kode: "TOKEN_EXPI
 
 ### Endpoint Auth
 
-| Method | Endpoint              | Keterangan                                                                                | Butuh Token?                       |
-| ------ | --------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------- |
-| POST   | /api/v1/auth/register | Daftar peserta baru (201 + header `Location`)                                             | Tidak                              |
-| POST   | /api/v1/auth/login    | Login, dapat accessToken di body + refresh token di cookie httpOnly (dibatasi rate limit) | Tidak                              |
-| POST   | /api/v1/auth/refresh  | Tukar cookie refresh token dengan accessToken baru                                        | Cookie `refreshToken` (tanpa body) |
-| POST   | /api/v1/auth/logout   | Hapus refresh token dari database dan cookie (204)                                        | Cookie `refreshToken` (tanpa body) |
+| Method | Endpoint | Keterangan | Butuh Token? |
+|---|---|---|---|
+| POST | /api/v1/auth/register | Daftar peserta baru (201 + header `Location`) | Tidak |
+| POST | /api/v1/auth/login | Login, dapat accessToken di body + refresh token di cookie httpOnly (dibatasi rate limit) | Tidak |
+| POST | /api/v1/auth/refresh | Tukar cookie refresh token dengan accessToken baru | Cookie `refreshToken` (tanpa body) |
+| POST | /api/v1/auth/logout | Hapus refresh token dari database dan cookie (204) | Cookie `refreshToken` (tanpa body) |
 
 **Register**
-
 ```bash
 curl -X POST http://localhost:3000/api/v1/auth/register \
   -H "Content-Type: application/json" \
   -d '{"nama":"Rani","sekolah":"SMK1","email":"rani@mail.com","password":"password123","konfirmasiPassword":"password123"}'
 ```
-
 `konfirmasiPassword` wajib dan harus sama dengan `password` (422 jika berbeda atau tidak dikirim). Response (201), dengan header `Location: /api/v1/peserta/7`:
-
 ```json
 {
   "sukses": true,
@@ -154,15 +140,12 @@ curl -X POST http://localhost:3000/api/v1/auth/register \
 ```
 
 **Login**
-
 ```bash
 curl -X POST http://localhost:3000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"rani@mail.com","password":"password123"}' -c cookies.txt
 ```
-
 `-c cookies.txt` menyimpan cookie dari header `Set-Cookie: refreshToken=...; Path=/api/v1/auth; HttpOnly; SameSite=Strict`. Response (200):
-
 ```json
 {
   "sukses": true,
@@ -173,29 +156,22 @@ curl -X POST http://localhost:3000/api/v1/auth/login \
   }
 }
 ```
-
 Email tidak terdaftar maupun password salah mengembalikan pesan error yang **sama** (`"Email atau password salah"`, 401), supaya penyerang tidak bisa menebak email mana yang valid.
 
 **Refresh**
-
 ```bash
 curl -X POST http://localhost:3000/api/v1/auth/refresh -b cookies.txt -c cookies.txt
 ```
-
 Response (200):
-
 ```json
 { "sukses": true, "pesan": "Access token berhasil diperbarui", "data": { "accessToken": "eyJhbGciOi..." } }
 ```
-
 Refresh token yang tidak valid, kedaluwarsa, atau sudah dihapus (misal setelah logout) mengembalikan 401. Tanpa cookie `refreshToken` mengembalikan 401 (`UNAUTHORIZED`).
 
 **Logout**
-
 ```bash
 curl -i -X POST http://localhost:3000/api/v1/auth/logout -b cookies.txt -c cookies.txt
 ```
-
 Response: `204 No Content` tanpa body, plus `Set-Cookie` yang mengosongkan cookie. Idempoten: tanpa cookie pun tetap 204.
 Refresh token langsung dihapus dari database, sehingga tidak bisa dipakai lagi untuk refresh walau JWT-nya sendiri secara teknis belum kedaluwarsa.
 
@@ -206,53 +182,52 @@ Ada dua role: `peserta` (default saat register) dan `mentor` (di-set manual di d
 ## Daftar Endpoint
 
 Endpoint yang butuh login dipanggil dengan header:
-
 ```
 Authorization: Bearer <accessToken>
 ```
 
 ### Profil Saya
 
-| Method | Endpoint          | Keterangan                                                              | Akses |
-| ------ | ----------------- | ----------------------------------------------------------------------- | ----- |
-| GET    | /api/v1/me        | Profil milik sendiri (diambil dari token)                               | Login |
-| PATCH  | /api/v1/me        | Ubah profil sendiri. Hanya `nama`, `sekolah`, `telepon`                 | Login |
-| GET    | /api/v1/me/jurnal | Jurnal milik sendiri (diambil dari token, bukan dari query atau params) | Login |
+| Method | Endpoint | Keterangan | Akses |
+|---|---|---|---|
+| GET | /api/v1/me | Profil milik sendiri (diambil dari token) | Login |
+| PATCH | /api/v1/me | Ubah profil sendiri. Hanya `nama`, `sekolah`, `telepon` | Login |
+| GET | /api/v1/me/jurnal | Jurnal milik sendiri (diambil dari token, bukan dari query atau params) | Login |
 
 ### Peserta
 
-| Method | Endpoint                   | Keterangan                                                                      | Akses        |
-| ------ | -------------------------- | ------------------------------------------------------------------------------- | ------------ |
-| GET    | /api/v1/peserta            | Daftar peserta dengan pagination, filter, sorting, pencarian                    | Publik       |
-| GET    | /api/v1/peserta/:id        | Detail satu peserta                                                             | Publik       |
-| POST   | /api/v1/peserta            | Tambah peserta baru (201 + `Location`)                                          | Publik       |
-| PATCH  | /api/v1/peserta/:id        | Ubah sebagian data. Peserta hanya untuk dirinya sendiri, mentor untuk siapa pun | Login        |
-| DELETE | /api/v1/peserta/:id        | Hapus peserta (204, atau 409 jika masih punya jurnal)                           | Hanya mentor |
-| GET    | /api/v1/peserta/:id/jurnal | Semua jurnal milik peserta tertentu                                             | Publik       |
+| Method | Endpoint | Keterangan | Akses |
+|---|---|---|---|
+| GET | /api/v1/peserta | Daftar peserta dengan pagination, filter, sorting, pencarian | Publik |
+| GET | /api/v1/peserta/:id | Detail satu peserta | Publik |
+| POST | /api/v1/peserta | Tambah peserta baru (201 + `Location`) | Publik |
+| PATCH | /api/v1/peserta/:id | Ubah sebagian data. Peserta hanya untuk dirinya sendiri, mentor untuk siapa pun | Login |
+| DELETE | /api/v1/peserta/:id | Hapus peserta (204, atau 409 jika masih punya jurnal) | Hanya mentor |
+| GET | /api/v1/peserta/:id/jurnal | Semua jurnal milik peserta tertentu | Publik |
 
 ### Jurnal
 
-| Method | Endpoint                  | Keterangan                                                                                                                                  | Akses        |
-| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| GET    | /api/v1/jurnal            | Daftar semua jurnal dengan pagination, filter, sorting                                                                                      | Hanya mentor |
-| GET    | /api/v1/jurnal/:id        | Detail satu jurnal                                                                                                                          | Publik       |
-| POST   | /api/v1/jurnal            | Tambah jurnal baru (`kegiatan`, `hambatan?`, `linkCommit?`, `lampiran?` maksimal 5 item). `pesertaId` diambil dari token (201 + `Location`) | Login        |
-| PUT    | /api/v1/jurnal/:id        | Ubah jurnal (`kegiatan`, `hambatan`, `linkCommit`, semuanya opsional tapi minimal satu). Peserta hanya jurnal miliknya, mentor semua        | Login        |
-| PATCH  | /api/v1/jurnal/:id/review | Ubah status review, body `{"statusReview": "sudah", "catatan": "..."}`. `catatan` wajib (minimal 5 karakter) hanya saat `sudah`             | Hanya mentor |
-| DELETE | /api/v1/jurnal/:id        | Hapus jurnal (204). Peserta hanya jurnal miliknya, mentor semua                                                                             | Login        |
+| Method | Endpoint | Keterangan | Akses |
+|---|---|---|---|
+| GET | /api/v1/jurnal | Daftar semua jurnal dengan pagination, filter, sorting | Hanya mentor |
+| GET | /api/v1/jurnal/:id | Detail satu jurnal | Publik |
+| POST | /api/v1/jurnal | Tambah jurnal baru (`kegiatan`, `hambatan?`, `linkCommit?`, `lampiran?` maksimal 5 item). `pesertaId` diambil dari token (201 + `Location`) | Login |
+| PUT | /api/v1/jurnal/:id | Ubah jurnal (`kegiatan`, `hambatan`, `linkCommit`, semuanya opsional tapi minimal satu). Peserta hanya jurnal miliknya, mentor semua | Login |
+| PATCH | /api/v1/jurnal/:id/review | Ubah status review, body `{"statusReview": "sudah", "catatan": "..."}`. `catatan` wajib (minimal 5 karakter) hanya saat `sudah` | Hanya mentor |
+| DELETE | /api/v1/jurnal/:id | Hapus jurnal (204). Peserta hanya jurnal miliknya, mentor semua | Login |
 
 ### Statistik
 
-| Method | Endpoint      | Keterangan                                                                                                                                                                    | Akses  |
-| ------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| GET    | /api/v1/stats | Total peserta, total jurnal, jurnal belum direview, rata-rata jurnal per peserta, jumlah jurnal per peserta (QueryBuilder + GROUP BY), skill terpopuler (relasi Many-to-Many) | Publik |
+| Method | Endpoint | Keterangan | Akses |
+|---|---|---|---|
+| GET | /api/v1/stats | Total peserta, total jurnal, jurnal belum direview, rata-rata jurnal per peserta, jumlah jurnal per peserta (QueryBuilder + GROUP BY), skill terpopuler (relasi Many-to-Many) | Publik |
 
 ### Health Check
 
-| Method | Endpoint             | Keterangan                                                                                    | Akses  |
-| ------ | -------------------- | --------------------------------------------------------------------------------------------- | ------ |
-| GET    | /api/v1/health       | Liveness: memastikan proses hidup, tidak menyentuh database. Selalu 200 selama server menyala | Publik |
-| GET    | /api/v1/health/ready | Readiness: mengecek koneksi database. 200 jika siap, 503 jika database mati                   | Publik |
+| Method | Endpoint | Keterangan | Akses |
+|---|---|---|---|
+| GET | /api/v1/health | Liveness: memastikan proses hidup, tidak menyentuh database. Selalu 200 selama server menyala | Publik |
+| GET | /api/v1/health/ready | Readiness: mengecek koneksi database. 200 jika siap, 503 jika database mati | Publik |
 
 Health check memakai format response sendiri (`{ "status": ... }`), bukan format sukses dan error di bawah.
 
@@ -267,16 +242,13 @@ Request body tidak pernah disalin langsung ke entity, karena itu membuka celah m
 - `PUT /jurnal/:id`: `UpdateJurnalDto`, hanya `kegiatan`, `hambatan`, `linkCommit`. Status review hanya bisa diubah mentor lewat `PATCH /jurnal/:id/review` (`ReviewJurnalDto`).
 
 Contoh: body `{"nama":"Budi","role":"mentor"}` pada `PATCH /me` ditolak seluruhnya, `nama` pun tidak ikut tersimpan.
-
 ```bash
 curl -X PATCH http://localhost:3000/api/v1/me \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <accessToken>" \
   -d '{"nama":"Budi","role":"mentor"}'
 ```
-
 Response (422):
-
 ```json
 {
   "sukses": false,
@@ -293,40 +265,37 @@ Response (422):
 
 Endpoint daftar (`GET /api/v1/peserta` dan `GET /api/v1/jurnal`) tidak pernah mengembalikan semua data sekaligus.
 
-| Parameter | Keterangan                                             | Default     |
-| --------- | ------------------------------------------------------ | ----------- |
-| `page`    | Halaman ke berapa (mulai dari 1)                       | 1           |
-| `limit`   | Jumlah data per halaman, maksimal 100                  | 10          |
-| `sortBy`  | Kolom pengurutan, hanya dari daftar yang diizinkan     | `createdAt` |
-| `order`   | `asc` atau `desc`                                      | `desc`      |
-| `q`       | Kata kunci pencarian (khusus peserta: nama atau email) | -           |
+| Parameter | Keterangan | Default |
+|---|---|---|
+| `page` | Halaman ke berapa (mulai dari 1) | 1 |
+| `limit` | Jumlah data per halaman, maksimal 100 | 10 |
+| `sortBy` | Kolom pengurutan, hanya dari daftar yang diizinkan | `createdAt` |
+| `order` | `asc` atau `desc` | `desc` |
+| `q` | Kata kunci pencarian (khusus peserta: nama atau email) | - |
 
 Filter dan kolom `sortBy` yang diizinkan:
 
-| Endpoint            | Filter                                                                                                             | sortBy yang diizinkan       |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| GET /api/v1/peserta | `sekolah`, `fase`, `q`                                                                                             | `nama`, `fase`, `createdAt` |
-| GET /api/v1/jurnal  | `pesertaId`, `statusReview`, `belumDireview` (`true` = belum, `false` = sudah), `from`, `to` (format `YYYY-MM-DD`) | `createdAt`, `statusReview` |
+| Endpoint | Filter | sortBy yang diizinkan |
+|---|---|---|
+| GET /api/v1/peserta | `sekolah`, `fase`, `q` | `nama`, `fase`, `createdAt` |
+| GET /api/v1/jurnal | `pesertaId`, `statusReview`, `belumDireview` (`true` = belum, `false` = sudah), `from`, `to` (format `YYYY-MM-DD`) | `createdAt`, `statusReview` |
 
 Contoh:
-
 ```bash
 curl "http://localhost:3000/api/v1/peserta?page=2&limit=10&sortBy=nama&order=asc&q=budi&fase=1"
 ```
 
 Response memuat `meta`:
-
 ```json
 {
   "sukses": true,
   "pesan": "Daftar peserta berhasil diambil",
-  "data": [{ "id": 3, "nama": "Ajeng", "...": "..." }],
+  "data": [ { "id": 3, "nama": "Ajeng", "...": "..." } ],
   "meta": { "page": 1, "limit": 10, "total": 57, "totalPages": 6, "hasNext": true, "hasPrev": false }
 }
 ```
 
 Keamanan input (sejak Minggu 14 divalidasi lewat `ListQueryDto` dan turunannya, bukan lagi dikoreksi diam-diam):
-
 - `page` dan `limit` yang tidak valid (0, negatif, huruf, atau `limit` di atas 100) **ditolak dengan 422** dan pesan per field, misalnya "page minimal 1" atau "limit maksimal 100".
 - `sortBy` memakai whitelist (`IsIn`). Nilai di luar daftar (misalnya `password` atau potongan SQL) ditolak 422, begitu juga `order` selain `ASC` atau `DESC` (huruf besar atau kecil sama saja).
 - Parameter ganda (misalnya `?sekolah=a&sekolah=b`) ditolak 422 karena bukan teks tunggal.
@@ -353,7 +322,6 @@ Hanya `POST /api/v1/auth/login` yang dibatasi: maksimal 10 percobaan **gagal** p
 Setiap response membawa header `X-Request-Id`. Nilai yang sama ada di body error (`requestId`) dan di setiap baris log server, sehingga satu laporan error bisa dilacak sampai ke penyebabnya.
 
 Langkah pelacakan:
-
 1. User melapor error dan menyebut `requestId` dari response, misalnya `7068b5c7-e145-41ed-8a43-d5a2cd2e9d0e`.
 2. Cari `requestId` itu di log server (di VS Code: klik terminal, tekan `Ctrl + F`).
 3. Dua baris akan ketemu: log `error` dari `errorHandler` (berisi `method`, `url`, `status`, `kode`, `userId` jika login, dan `stack`), dan log `request selesai` (berisi `durasiMs`).
@@ -364,15 +332,12 @@ Contoh percobaan: endpoint sementara `GET /api/test/crash` (dibuat sebelum versi
 ## Format Response
 
 Sukses:
-
 ```json
-{ "sukses": true, "pesan": "...", "data": {} }
+{ "sukses": true, "pesan": "...", "data": { } }
 ```
-
 Endpoint daftar menambah field `meta`. `POST` yang membuat data menyertakan header `Location`, dan `DELETE` mengembalikan `204` tanpa body.
 
 Error:
-
 ```json
 {
   "sukses": false,
@@ -402,21 +367,17 @@ Error:
 ORM (Object-Relational Mapping) adalah cara menghubungkan kode program (object/class) dengan tabel di database, tanpa harus menulis query SQL manual satu-satu.
 
 Tanpa ORM, setiap kali ambil atau simpan data, saya harus menulis SQL seperti:
-
 ```sql
 SELECT * FROM peserta WHERE id = 1;
 ```
 
 Dengan ORM (TypeORM), cukup menulis kode TypeScript biasa:
-
 ```typescript
 await pesertaRepository.findOneBy({ id: 1 });
 ```
-
 ORM yang akan menerjemahkan kode itu menjadi SQL di belakang layar.
 
 **Kenapa tidak menulis SQL manual saja?**
-
 1. Lebih aman dari typo dan salah tipe data, karena TypeScript ikut mengecek strukturnya saat compile.
 2. Mengurangi risiko SQL injection, karena ORM otomatis membersihkan nilai yang dimasukkan.
 3. Kode jadi lebih konsisten dengan pola yang sudah dipakai sejak Minggu 5 dan 10 (Repository pattern), sehingga struktur project tidak berubah drastis walau sumber datanya berganti dari memori ke database sungguhan.
@@ -427,7 +388,6 @@ ORM yang akan menerjemahkan kode itu menjadi SQL di belakang layar.
 Tabel `migrations` adalah "buku catatan" milik TypeORM yang menyimpan daftar migration apa saja yang SUDAH pernah dijalankan ke database ini, lengkap dengan timestamp dan namanya.
 
 Fungsinya:
-
 1. Supaya TypeORM tahu migration mana yang sudah dijalankan dan mana yang belum, sehingga saat `migration:run` dipanggil, migration yang sudah ada di tabel ini TIDAK dijalankan ulang (mencegah error karena tabel/kolom sudah ada).
 2. Menjadi acuan urutan untuk `migration:revert`. TypeORM tahu migration mana yang PALING TERAKHIR dijalankan, sehingga revert selalu membatalkan yang paling baru dulu, bukan sembarangan.
 3. Kalau bekerja dalam tim, setiap anggota bisa menjalankan migration yang sama di database masing-masing, dan tabel ini memastikan semua orang "sinkron" mengenai versi skema database yang sedang dipakai.
@@ -450,13 +410,13 @@ Entity adalah class yang mewakili bentuk tabel di database, jadi isinya lengkap 
 
 ### Hasil percobaan `validate()` (`src/scripts/coba-dto.ts`)
 
-| Payload                     | Jumlah error | Properti yang gagal |
-| --------------------------- | ------------ | ------------------- |
-| a. valid sempurna           | 0            | -                   |
-| b. nama terlalu pendek      | 1            | `nama`              |
-| c. email salah format       | 1            | `email`             |
-| d. password tanpa angka     | 1            | `password`          |
-| e. properti tambahan `role` | 0            | -                   |
+| Payload | Jumlah error | Properti yang gagal |
+|---|---|---|
+| a. valid sempurna | 0 | - |
+| b. nama terlalu pendek | 1 | `nama` |
+| c. email salah format | 1 | `email` |
+| d. password tanpa angka | 1 | `password` |
+| e. properti tambahan `role` | 0 | - |
 
 Payload a dan e menghasilkan array kosong. Properti `role: "mentor"` pada payload e tidak ditolak, hanya diabaikan oleh validator, dan masih ada di objek hasil `plainToInstance`. Jadi tanpa whitelist, field asing bisa ikut terbawa ke service. Struktur mentah `ValidationError` juga memuat `target` dan `value` (termasuk password), sehingga tidak boleh diteruskan mentah ke client.
 
@@ -475,14 +435,12 @@ Proyek ini memakai Express 5.2.1 (dicek dengan `npm ls express`).
 Validasi manual (if-else per field) diganti satu middleware `validasi(Dto, sumber)` di `src/middlewares/validasi.middleware.ts` yang bisa dipakai ulang untuk body, query, dan params.
 
 Cara kerjanya:
-
 1. `plainToInstance` mengubah objek biasa (hasil JSON) menjadi instance DTO.
 2. `validate` memeriksa aturan decorator dengan opsi `whitelist: true`, `forbidNonWhitelisted` (khusus body), dan `validationError: { target: false, value: false }`.
 3. `ratakan()` (`src/utils/validasi.util.ts`) mengubah hasilnya menjadi daftar `{ field, pesan }` sesuai format error Minggu 13.
 4. Hasil disimpan di `req.validated` (bukan menimpa `req.query`, karena read-only di Express 5), dan dibaca controller lewat `ambilDto<TipeDto>(req)`.
 
 Keputusan penting:
-
 - **Whitelist**: properti tanpa decorator dibuang, dan dengan `forbidNonWhitelisted` request yang memuat properti asing ditolak seluruhnya. Inilah yang menutup mass assignment.
 - **`value: false`**: tanpa opsi ini, setiap error validasi ikut membawa nilai input mentah. Pada percobaan Senin, `target` memuat password. Dengan `value: false`, password tidak muncul di response maupun log.
 - **Urutan middleware**: rate limit, authGuard, requireRole, validasi, controller. Validasi setelah auth supaya request tanpa token tidak memakai CPU dan tidak mendapat petunjuk tentang bentuk data.
@@ -491,7 +449,6 @@ Keputusan penting:
 Jebakan: setiap properti DTO wajib punya minimal satu decorator (cukup `@IsOptional()` kalau opsional). Properti tanpa decorator dianggap tidak dikenal. Terbukti di eksperimen: `telepon` tanpa decorator menghasilkan 422 "Properti ini tidak diizinkan".
 
 Catatan lain:
-
 - Satu field yang tidak dikirim bisa menghasilkan beberapa pesan sekaligus (misalnya "minimal 3 karakter" dan "harus berupa teks"). Ini perilaku normal class-validator.
 - Validasi manual lama dipakai di `POST /peserta`, refresh, dan logout sampai hari Jumat. Semuanya sudah dipindah ke DTO (lihat catatan Jumat di bawah).
 
@@ -519,16 +476,16 @@ Semua nilai di URL adalah teks, dan `Boolean("false")` bernilai `true` karena st
 
 ### Hasil percobaan: sebelum dan sesudah (`GET /api/v1/peserta`)
 
-| Input                 | Sebelum (Minggu 13)             | Sesudah (Minggu 14)                                                 |
-| --------------------- | ------------------------------- | ------------------------------------------------------------------- |
-| `page=0`              | 200, page jadi 1                | 422 "page minimal 1"                                                |
-| `page=abc`            | 200, page jadi 1                | 422 "page minimal 1" dan "page harus berupa bilangan bulat"         |
-| `limit=1000`          | 200, limit jadi 100             | 422 "limit maksimal 100"                                            |
-| `limit=0`             | 200, diganti nilai default      | 422 "limit minimal 1"                                               |
-| `sortBy=password`     | 200, diganti `createdAt`        | 422 "sortBy harus salah satu dari: nama, fase, createdAt"           |
-| `order=sembarang`     | 200, diganti `DESC`             | 422 "order harus ASC atau DESC"                                     |
+| Input | Sebelum (Minggu 13) | Sesudah (Minggu 14) |
+|---|---|---|
+| `page=0` | 200, page jadi 1 | 422 "page minimal 1" |
+| `page=abc` | 200, page jadi 1 | 422 "page minimal 1" dan "page harus berupa bilangan bulat" |
+| `limit=1000` | 200, limit jadi 100 | 422 "limit maksimal 100" |
+| `limit=0` | 200, diganti nilai default | 422 "limit minimal 1" |
+| `sortBy=password` | 200, diganti `createdAt` | 422 "sortBy harus salah satu dari: nama, fase, createdAt" |
+| `order=sembarang` | 200, diganti `DESC` | 422 "order harus ASC atau DESC" |
 | `sekolah=a&sekolah=b` | 200, filter diabaikan diam-diam | 422 "sekolah maksimal 100 karakter" dan "sekolah harus berupa teks" |
-| `q` berisi spasi saja | 200, filter diabaikan           | 200, `q` dipangkas menjadi kosong dan tidak dipakai                 |
+| `q` berisi spasi saja | 200, filter diabaikan | 200, `q` dipangkas menjadi kosong dan tidak dipakai |
 
 Kolom "sebelum" berasal dari perilaku `parseListQuery` Minggu 13, kolom "sesudah" dari hasil uji nyata.
 
@@ -536,12 +493,12 @@ Kolom "sebelum" berasal dari perilaku `parseListQuery` Minggu 13, kolom "sesudah
 
 `belumDireview=true` setara `statusReview=belum`, dan `belumDireview=false` setara `statusReview=sudah`. Kalau keduanya dikirim dan saling bertentangan, request ditolak 422 supaya tidak ada yang dipilih diam-diam. Hasil uji (login mentor, data saat itu):
 
-| Request                                 | Hasil                                                |
-| --------------------------------------- | ---------------------------------------------------- |
-| `GET /jurnal`                           | 200, `total` 3                                       |
-| `belumDireview=true`                    | 200, `total` 2, data berstatus `belum`               |
-| `belumDireview=false`                   | 200, `total` 1, data berstatus `sudah`               |
-| `belumDireview=abc`                     | 422 "belumDireview harus true atau false"            |
+| Request | Hasil |
+|---|---|
+| `GET /jurnal` | 200, `total` 3 |
+| `belumDireview=true` | 200, `total` 2, data berstatus `belum` |
+| `belumDireview=false` | 200, `total` 1, data berstatus `sudah` |
+| `belumDireview=abc` | 422 "belumDireview harus true atau false" |
 | `belumDireview=true&statusReview=sudah` | 422 "belumDireview bertentangan dengan statusReview" |
 
 `total` dari `true` (2) ditambah `total` dari `false` (1) sama dengan total semua jurnal (3). Itu membuktikan `"false"` benar-benar bermakna false.
@@ -583,13 +540,13 @@ Konsekuensi yang ditangani di service: untuk `statusReview: "belum"`, nilai `cat
 
 Hasil uji (login mentor):
 
-| Body                                                            | Hasil                                   |
-| --------------------------------------------------------------- | --------------------------------------- |
-| `{"statusReview":"sudah"}`                                      | 422 pada `catatan`                      |
-| `{"statusReview":"sudah","catatan":"Baik"}` (4 karakter)        | 422 pada `catatan`                      |
+| Body | Hasil |
+|---|---|
+| `{"statusReview":"sudah"}` | 422 pada `catatan` |
+| `{"statusReview":"sudah","catatan":"Baik"}` (4 karakter) | 422 pada `catatan` |
 | `{"statusReview":"sudah","catatan":"Bagus"}` (tepat 5 karakter) | 200, karena batasnya minimal 5 karakter |
-| `{"statusReview":"belum"}`                                      | 200, `catatanMentor` menjadi `null`     |
-| `{"statusReview":"sudah","catatan":"Kerja bagus, lanjutkan"}`   | 200, `catatanMentor` tersimpan          |
+| `{"statusReview":"belum"}` | 200, `catatanMentor` menjadi `null` |
+| `{"statusReview":"sudah","catatan":"Kerja bagus, lanjutkan"}` | 200, `catatanMentor` tersimpan |
 
 Catatan: contoh soal menyebut `"Bagus"` seharusnya 422 karena "kurang dari 5 karakter", padahal `Bagus` terdiri dari 5 huruf. DTO mengikuti aturan yang tertulis (`MinLength(5)`, pesan "minimal 5 karakter"), jadi `Bagus` sah dan contoh penolakan memakai `Baik`.
 
@@ -617,14 +574,14 @@ Audit lengkap ada di `docs/endpoint-audit.md` (tabel DTO per endpoint). Tiga end
 
 ### Review DTO dengan checklist: celah yang ditemukan dan ditambal
 
-| Temuan                                            | Risiko                                                                                        | Perbaikan                                              |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `id` pada route tidak punya batas atas            | `/peserta/99999999999` lolos DTO lalu menjadi error database (integer overflow), hasilnya 500 | `@Max(2147483647)` pada `IdParamDto` dan `pesertaId`   |
-| `page` tidak punya batas atas                     | Nilai raksasa membuat offset tidak masuk akal                                                 | `@Max(1000000)`                                        |
-| Email tanpa `MaxLength`                           | Input tanpa batas                                                                             | `@MaxLength(254)` pada register, login, dan peserta    |
-| Password login tanpa `MaxLength`                  | Input tanpa batas                                                                             | `@MaxLength(72)`                                       |
-| `linkCommit` dan `url` lampiran tanpa `MaxLength` | String sampai ukuran body                                                                     | `@MaxLength(2048)`                                     |
-| Body lebih dari 1 MB menghasilkan 500             | Kesalahan client terlihat seperti bug server                                                  | Tambalan 413 `PAYLOAD_TOO_LARGE` di `terjemahkanError` |
+| Temuan | Risiko | Perbaikan |
+|---|---|---|
+| `id` pada route tidak punya batas atas | `/peserta/99999999999` lolos DTO lalu menjadi error database (integer overflow), hasilnya 500 | `@Max(2147483647)` pada `IdParamDto` dan `pesertaId` |
+| `page` tidak punya batas atas | Nilai raksasa membuat offset tidak masuk akal | `@Max(1000000)` |
+| Email tanpa `MaxLength` | Input tanpa batas | `@MaxLength(254)` pada register, login, dan peserta |
+| Password login tanpa `MaxLength` | Input tanpa batas | `@MaxLength(72)` |
+| `linkCommit` dan `url` lampiran tanpa `MaxLength` | String sampai ukuran body | `@MaxLength(2048)` |
+| Body lebih dari 1 MB menghasilkan 500 | Kesalahan client terlihat seperti bug server | Tambalan 413 `PAYLOAD_TOO_LARGE` di `terjemahkanError` |
 
 ### Hasil uji
 
@@ -649,10 +606,10 @@ Repo teman (`ZidanAlfaPermana/complete-expressjs-api`) dijalankan lokal di port 
 - **Hasil: 14 dari 14 payload ditangani dengan benar.** Input rusak, `role: "mentor"` lewat register dan `PATCH /me`, body 2 MB, serta payload SQL dan HTML semuanya ditangani dengan benar.
 - Pada percobaan pertama tiga payload (8, 13, 14) tampak gagal. Penyebabnya skrip saya: response teman membungkus data di key `dataBersih`, sedangkan skrip membaca `data`. Skrip diperbaiki agar membaca keduanya, lalu hasilnya lulus semua.
 - Issue yang saya buat di repo teman berisi tabel hasil dan tiga saran: (1) `stack` di response error harus dipastikan hilang di production, (2) `/refresh` dan `/logout` belum memakai DTO, (3) key response tidak konsisten (`dataBersih` pada register, `data` pada endpoint peserta). Link Issue: _(isi setelah dibuat)_.
-  - Link Issue yang saya buat: https://github.com/ZidanAlfaPermana/complete-expressjs-api/issues/1
-  - Issue dari teman untuk repo ini: belum diterima sampai README ini ditulis, jadi belum ada perbaikan dari Issue tersebut. Perbaikan lain di minggu ini berasal dari review checklist sendiri (lihat tabel temuan di atas).
+   - Link Issue yang saya buat: https://github.com/ZidanAlfaPermana/complete-expressjs-api/issues/1
+   - Issue dari teman untuk repo ini: belum diterima sampai README ini ditulis, jadi belum ada perbaikan dari Issue tersebut. Perbaikan lain di minggu ini berasal dari review checklist sendiri (lihat tabel temuan di atas).
 
-  ## Catatan: Unit Testing dengan Jest (Minggu 15, Senin)
+   ## Catatan: Unit Testing dengan Jest (Minggu 15, Senin)
 
 ### Setup
 
@@ -664,13 +621,13 @@ Perintah: `npm test`, `npm run test:watch`, `npm run test:coverage`.
 
 ### Test yang ditulis
 
-| File                                  | Isi                                                                                                                |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `tests/unit/utils/pagination.test.ts` | `buatMeta` (5 skenario + `it.each` 8 kasus tepi) dan `escapeLike` (4 skenario)                                     |
-| `tests/unit/utils/cookie.test.ts`     | `setCookieRefresh` (httpOnly, sameSite strict, path, 7 hari) dan `hapusCookieRefresh` (atribut sama, tanpa maxAge) |
-| `tests/unit/utils/objek.test.ts`      | `hanyaYangDiisi` (9 skenario)                                                                                      |
-| `tests/unit/utils/teks.test.ts`       | `potongTeks`, dibuat dengan alur TDD                                                                               |
-| `tests/unit/jebakan-async.test.ts`    | demo jebakan test async tanpa `await`                                                                              |
+| File | Isi |
+|---|---|
+| `tests/unit/utils/pagination.test.ts` | `buatMeta` (5 skenario + `it.each` 8 kasus tepi) dan `escapeLike` (4 skenario) |
+| `tests/unit/utils/cookie.test.ts` | `setCookieRefresh` (httpOnly, sameSite strict, path, 7 hari) dan `hapusCookieRefresh` (atribut sama, tanpa maxAge) |
+| `tests/unit/utils/objek.test.ts` | `hanyaYangDiisi` (9 skenario) |
+| `tests/unit/utils/teks.test.ts` | `potongTeks`, dibuat dengan alur TDD |
+| `tests/unit/jebakan-async.test.ts` | demo jebakan test async tanpa `await` |
 
 Agar `hanyaYangDiisi` bisa diuji tanpa memuat koneksi database, fungsi itu dipindah dari `peserta.service.ts` ke `src/utils/objek.ts` dan di-export. Perilakunya tidak berubah.
 
@@ -684,10 +641,10 @@ Alur Red, Green, Refactor: test ditulis dulu (gagal karena `src/utils/teks.ts` b
 
 ### Membuktikan test bisa gagal
 
-| Perusakan                                                                    | Test yang gagal                                                                                                                                                           |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Perusakan | Test yang gagal |
+|---|---|
 | `buatMeta`: `hasNext: page < totalPages` diubah menjadi `page <= totalPages` | 2 test gagal: `halaman terakhir tidak punya hasNext` (diharapkan `false`, dapat `true`) dan `data kosong tetap menghasilkan 1 halaman` (diharapkan `false`, dapat `true`) |
-| `escapeLike`: regex `/[\\%_]/g` diubah menjadi `/[\\%]/g`                    | 1 test gagal: `meng-escape wildcard underscore` (diharapkan `"a\\_b"`, dapat `"a_b"`)                                                                                     |
+| `escapeLike`: regex `/[\\%_]/g` diubah menjadi `/[\\%]/g` | 1 test gagal: `meng-escape wildcard underscore` (diharapkan `"a\\_b"`, dapat `"a_b"`) |
 
 Hasil: satu perubahan kecil pada kode langsung ditangkap oleh test yang relevan (2 dari 40 test gagal pada perusakan pertama, 1 dari 40 pada perusakan kedua), dan test lain tetap lolos. Setelah kode dikembalikan, `npm test` kembali 40 dari 40 lolos dan `git diff src/utils/pagination.ts` kosong.
 
@@ -763,11 +720,11 @@ Hanya batas luar sistem yang di-mock: repository, bcrypt, JWT, dan waktu (`Date.
 
 ### Test (45 test baru, total 263 lolos)
 
-| File                                          | Jumlah | Yang diuji                                                                                                                                                                                       |
-| --------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tests/unit/services/peserta.service.test.ts` | 14     | ambil by id, pagination (skip/take), email kembar, role dan password tidak diteruskan, ubah profil, hapus                                                                                        |
-| `tests/unit/services/auth.service.test.ts`    | 13     | register (email kembar, password disimpan sebagai hash, hasil tanpa password), login (pesan error email tidak ada dan password salah **sama**, token, `expiresAt` tepat 7 hari), refresh, logout |
-| `tests/unit/services/jurnal.service.test.ts`  | 18     | peserta tidak bisa mengubah atau menghapus jurnal peserta lain (`ForbiddenError`), mentor boleh, jurnal tidak ditemukan (`NotFoundError`), review, buat                                          |
+| File | Jumlah | Yang diuji |
+|---|---|---|
+| `tests/unit/services/peserta.service.test.ts` | 14 | ambil by id, pagination (skip/take), email kembar, role dan password tidak diteruskan, ubah profil, hapus |
+| `tests/unit/services/auth.service.test.ts` | 13 | register (email kembar, password disimpan sebagai hash, hasil tanpa password), login (pesan error email tidak ada dan password salah **sama**, token, `expiresAt` tepat 7 hari), refresh, logout |
+| `tests/unit/services/jurnal.service.test.ts` | 18 | peserta tidak bisa mengubah atau menghapus jurnal peserta lain (`ForbiddenError`), mentor boleh, jurnal tidak ditemukan (`NotFoundError`), review, buat |
 
 Aturan "hanya mentor yang boleh me-review" dijaga middleware role di route (diuji lewat HTTP pada hari Kamis), jadi `updateStatusReview` di level service memang tidak membatasi pemilik jurnal.
 
@@ -782,30 +739,30 @@ Contoh: untuk memastikan password disimpan sebagai hash, versi berlebihan adalah
 `tsc` tetap 8 error lama di `src/data/dummy.ts`, `tembak.ts` 14 dari 14 lulus, dan `npm test` 263 dari 263 lolos.
 
 ## Cara Menjalankan Test
-
-| Perintah                | Isi                                                                                                                  | Butuh database?    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------ |
-| `npm test`              | unit test dan test HTTP (service di-mock)                                                                            | Tidak              |
-| `npm run test:coverage` | sama seperti di atas, plus laporan coverage di `coverage/lcov-report/index.html`; gagal bila statements di bawah 60% | Tidak              |
-| `npm run test:int`      | integration test: Express + PostgreSQL sungguhan                                                                     | Ya (`magang_test`) |
-
+ 
+| Perintah | Isi | Butuh database? |
+|---|---|---|
+| `npm test` | unit test dan test HTTP (service di-mock) | Tidak |
+| `npm run test:coverage` | sama seperti di atas, plus laporan coverage di `coverage/lcov-report/index.html`; gagal bila statements di bawah 60% | Tidak |
+| `npm run test:int` | integration test: Express + PostgreSQL sungguhan | Ya (`magang_test`) |
+ 
 ### Menyiapkan database test (sekali saja)
-
+ 
 ```
 psql -U postgres -c "CREATE DATABASE magang_test;"
 copy .env.test.example .env.test
 ```
-
+ 
 Isi `DB_PASSWORD` di `.env.test` (file ini tidak dikomit). Skema dibangun otomatis oleh `runMigrations()` saat test berjalan, jadi tidak perlu menjalankan migration manual.
-
+ 
 **Pengaman:** integration test menjalankan `TRUNCATE` (menghapus semua data). Test menolak berjalan bila nama database tidak berakhiran `_test`, dicek dua kali: di `tests/integration/setup.ts` (variabel env) dan di `tests/helpers/db.ts` (database yang benar-benar terhubung). Test berjalan satu per satu (`maxWorkers: 1`) karena semuanya memakai satu database.
-
+ 
 ### CI
-
+ 
 `.github/workflows/test.yml` menjalankan `test:coverage` dan `test:int` pada setiap push dan pull request, dengan PostgreSQL 16 sebagai service container. Centang hijau di tab Actions berarti semua test lolos di komputer bersih.
-
+ 
 ### Suntik Bug
-
+ 
 `node tools/suntik-bug.js --ya` menyuntikkan 10 bug satu per satu pada **salinan** repository, menjalankan test, lalu mengembalikan file. Hasilnya ada di `docs/suntik-bug-hasil.md`.
 
 ### Hasil Suntik Bug (mutation testing manual)
@@ -830,10 +787,10 @@ Rute `/api/docs` dipasang sebelum `helmet()` global, dengan `contentSecurityPoli
 
 ### Mencoba merusak spesifikasi di editor.swagger.io
 
-| Kerusakan                                     | Pesan yang muncul                                                                                                      |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Menghapus `description` pada response 200     | `should always have a 'description'` (baris 22, kode 3120101); halaman masih tampil                                    |
-| Menggeser indentasi baris `summary`           | `Error YAML syntax error` (baris 10); halaman gagal tampil                                                             |
+| Kerusakan | Pesan yang muncul |
+|---|---|
+| Menghapus `description` pada response 200 | `should always have a 'description'` (baris 22, kode 3120101); halaman masih tampil |
+| Menggeser indentasi baris `summary` | `Error YAML syntax error` (baris 10); halaman gagal tampil |
 | Mengubah `type: string` menjadi `type: strng` | `should be equal to one of the allowed values: array, boolean, integer, number, object, string` (baris 19, kode 10001) |
 
 ### Perbedaan OpenAPI dan Swagger
@@ -848,15 +805,15 @@ Skema, response error, parameter, dan security scheme ditulis sekali di `src/doc
 
 Angkanya sama persis dengan DTO dan dijaga oleh `tests/unit/docs/components.test.ts`.
 
-| DTO               | Field        | Decorator                                                                 | OpenAPI                                                                |
-| ----------------- | ------------ | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `RegisterDto`     | `nama`       | `@IsString` `@MinLength(3)` `@MaxLength(100)`                             | `type: string`, `minLength: 3`, `maxLength: 100`                       |
-| `RegisterDto`     | `email`      | `@MaxLength(254)` `@IsEmail`                                              | `format: email`, `maxLength: 254`                                      |
-| `RegisterDto`     | `password`   | `@MinLength(8)` `@MaxLength(72)` `@Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/)` | `minLength: 8`, `maxLength: 72`, `pattern: ^(?=.*[A-Za-z])(?=.*\d).+$` |
-| `CreateJurnalDto` | `kegiatan`   | `@MinLength(10)` `@MaxLength(2000)`                                       | `minLength: 10`, `maxLength: 2000`, masuk `required`                   |
-| `CreateJurnalDto` | `linkCommit` | `@IsOptional` `@IsUrl` `@MaxLength(2048)`                                 | `format: uri`, `maxLength: 2048`, tidak masuk `required`               |
-| `CreateJurnalDto` | `lampiran`   | `@ArrayMaxSize(5)` `@ValidateNested` `@Type`                              | `type: array`, `maxItems: 5`, `items: $ref Lampiran`                   |
-| `UpdateProfilDto` | `telepon`    | `@IsOptional` `@Matches(/^(\+62\|62\|0)8[1-9][0-9]{6,10}$/)`              | `pattern: ^(\+62\|62\|0)8[1-9][0-9]{6,10}$`                            |
+| DTO | Field | Decorator | OpenAPI |
+|---|---|---|---|
+| `RegisterDto` | `nama` | `@IsString` `@MinLength(3)` `@MaxLength(100)` | `type: string`, `minLength: 3`, `maxLength: 100` |
+| `RegisterDto` | `email` | `@MaxLength(254)` `@IsEmail` | `format: email`, `maxLength: 254` |
+| `RegisterDto` | `password` | `@MinLength(8)` `@MaxLength(72)` `@Matches(/^(?=.*[A-Za-z])(?=.*\d).+$/)` | `minLength: 8`, `maxLength: 72`, `pattern: ^(?=.*[A-Za-z])(?=.*\d).+$` |
+| `CreateJurnalDto` | `kegiatan` | `@MinLength(10)` `@MaxLength(2000)` | `minLength: 10`, `maxLength: 2000`, masuk `required` |
+| `CreateJurnalDto` | `linkCommit` | `@IsOptional` `@IsUrl` `@MaxLength(2048)` | `format: uri`, `maxLength: 2048`, tidak masuk `required` |
+| `CreateJurnalDto` | `lampiran` | `@ArrayMaxSize(5)` `@ValidateNested` `@Type` | `type: array`, `maxItems: 5`, `items: $ref Lampiran` |
+| `UpdateProfilDto` | `telepon` | `@IsOptional` `@Matches(/^(\+62\|62\|0)8[1-9][0-9]{6,10}$/)` | `pattern: ^(\+62\|62\|0)8[1-9][0-9]{6,10}$` |
 
 ### Daftar kode error otomatis dari `ErrorCode`
 
@@ -894,13 +851,13 @@ Dilakukan di sistem sendiri (localhost) dengan akun sendiri, sebelum migrasi, sa
 
 ### Pilihan penyimpanan token
 
-| Tempat               | Terbaca JavaScript (XSS)?           | Bertahan setelah reload? | Cocok untuk apa?                                                     |
-| -------------------- | ----------------------------------- | ------------------------ | -------------------------------------------------------------------- |
-| Variabel / memori JS | Ya, tetapi hanya selama tab terbuka | Tidak                    | Access token berumur pendek (15 menit)                               |
-| `localStorage`       | Ya, mudah (`localStorage.getItem`)  | Ya                       | Preferensi tampilan (tema, bahasa). Bukan token                      |
-| `sessionStorage`     | Ya                                  | Hanya selama tab         | Data sementara non-rahasia (draf form)                               |
-| Cookie biasa         | Ya (`document.cookie`)              | Ya                       | Preferensi sederhana. Bukan token                                    |
-| Cookie `httpOnly`    | **Tidak**                           | Ya                       | Refresh token (dikirim browser otomatis, dibatasi path dan SameSite) |
+| Tempat | Terbaca JavaScript (XSS)? | Bertahan setelah reload? | Cocok untuk apa? |
+|---|---|---|---|
+| Variabel / memori JS | Ya, tetapi hanya selama tab terbuka | Tidak | Access token berumur pendek (15 menit) |
+| `localStorage` | Ya, mudah (`localStorage.getItem`) | Ya | Preferensi tampilan (tema, bahasa). Bukan token |
+| `sessionStorage` | Ya | Hanya selama tab | Data sementara non-rahasia (draf form) |
+| Cookie biasa | Ya (`document.cookie`) | Ya | Preferensi sederhana. Bukan token |
+| Cookie `httpOnly` | **Tidak** | Ya | Refresh token (dikirim browser otomatis, dibatasi path dan SameSite) |
 
 **Mengapa access token boleh di memori tetapi refresh token tidak boleh di localStorage?** Access token hanya berlaku 15 menit dan hilang saat tab ditutup, jadi kalau tercuri kerugiannya kecil dan singkat. Refresh token berlaku 7 hari dan bisa menghasilkan access token baru terus-menerus. Kalau ada di `localStorage`, satu skrip XSS cukup untuk membawanya pergi dan memakainya dari mana saja. Di cookie httpOnly, token tidak bisa dibaca atau dibawa keluar oleh skrip.
 
@@ -935,7 +892,6 @@ Baris `#HttpOnly_localhost  FALSE  /api/v1/auth  FALSE  <waktu>  refreshToken  <
 httpOnly hanya mencegah skrip **membaca** cookie, bukan **memakainya**. Browser menyertakan cookie secara otomatis pada setiap request ke server yang sama, termasuk request yang dibuat skrip jahat. Skrip XSS tetap bisa memanggil `fetch("/api/v1/auth/refresh", { method: "POST" })`, menerima access token baru di respons, lalu memakainya untuk membaca atau mengubah data korban selama halamannya masih terbuka. Perbedaannya dengan localStorage: penyerang tidak bisa membawa token pulang untuk dipakai berhari-hari dari komputernya sendiri. Karena itu httpOnly adalah pembatas kerusakan, bukan pengganti pencegahan XSS.
 
 Tiga langkah pencegahan XSS (Minggu 18):
-
 1. Biarkan React meng-escape semua nilai yang ditampilkan (`{nilai}`) dan jangan merakit HTML dari teks pengguna.
 2. Jangan memakai `dangerouslySetInnerHTML`, `innerHTML`, atau `eval` dengan data pengguna.
 3. Validasi dan batasi input di server (DTO), hanya izinkan `http` dan `https` pada URL dari pengguna, dan pasang header keamanan (CSP lewat Helmet).
@@ -977,7 +933,6 @@ npm run docs:export
 - **Dokumentasi dijaga test otomatis:** batas schema dicocokkan dengan DTO dan setiap endpoint diperiksa, sehingga dokumen tidak diam-diam melenceng dari kode.
 
 ## Docker (Minggu 24)
-
 Image dibangun multi-stage (`node:22-alpine`, jalan sebagai user `node`, tanpa `.env` di dalam image).
 Ukuran: 444 MB (multi-stage) vs 561 MB (tanpa multi-stage).
 
@@ -1004,8 +959,8 @@ Database baru masih kosong. Buat akun lewat `POST /api/v1/auth/register`, lalu j
 
 **Data:** `docker compose down` menjaga data di volume `pgdata`. `docker compose down -v` ikut menghapus volume, database kosong, dan `migrate` membuat tabel dari nol.
 
-| Gejala                                   | Penyebab                                        | Perbaikan                                                       |
-| ---------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------- |
-| `migrate` gagal `ECONNREFUSED ...:5432`  | `DB_HOST` berisi `localhost`                    | pakai nama layanan `db`                                         |
-| `/jurnal` dibuka langsung 404 dari nginx | `try_files` hilang di `nginx.conf`              | pulihkan `try_files $uri /index.html;`                          |
-| `password authentication failed`         | password di `.env` diubah setelah volume dibuat | kembalikan password lama, atau `down -v` jika data boleh hilang |
+| Gejala | Penyebab | Perbaikan |
+|---|---|---|
+| `migrate` gagal `ECONNREFUSED ...:5432` | `DB_HOST` berisi `localhost` | pakai nama layanan `db` |
+| `/jurnal` dibuka langsung 404 dari nginx | `try_files` hilang di `nginx.conf` | pulihkan `try_files $uri /index.html;` |
+| `password authentication failed` | password di `.env` diubah setelah volume dibuat | kembalikan password lama, atau `down -v` jika data boleh hilang |
