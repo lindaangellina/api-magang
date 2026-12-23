@@ -964,3 +964,32 @@ Database baru masih kosong. Buat akun lewat `POST /api/v1/auth/register`, lalu j
 | `migrate` gagal `ECONNREFUSED ...:5432` | `DB_HOST` berisi `localhost` | pakai nama layanan `db` |
 | `/jurnal` dibuka langsung 404 dari nginx | `try_files` hilang di `nginx.conf` | pulihkan `try_files $uri /index.html;` |
 | `password authentication failed` | password di `.env` diubah setelah volume dibuat | kembalikan password lama, atau `down -v` jika data boleh hilang |
+## Gambaran Sistem (Fase 3)
+
+Aplikasi jurnal harian magang: peserta menulis jurnal, mentor mereview. Satu perintah Docker Compose menyalakan semuanya.
+
+```
+browser -> nginx (web, :8080) -> api (Express, :3000) -> db (PostgreSQL, :5432)
+```
+
+nginx menyajikan frontend dan meneruskan alamat `/api/` ke api, sehingga browser hanya berbicara ke satu alamat (tanpa CORS). Frontend ada di repository terpisah: https://github.com/lindaangellina/magang-web
+
+![Jurnal peserta](docs/screenshot-jurnal-peserta.png)
+![Panel mentor](docs/screenshot-panel-mentor.png)
+
+## Menjalankan Tes
+
+- API: `npm test`
+- Frontend (di folder `magang-web`): `npm run test:run`
+- GitHub Actions menjalankan tes dan `compose-smoke`, yang membangun dan menyalakan seluruh sistem lalu memeriksanya lewat nginx.
+
+## Keputusan Teknis
+
+- **Validasi input dengan DTO dan whitelist:** field asing ditolak, bukan diabaikan diam-diam, dan filter di URL frontend juga divalidasi dengan whitelist.
+- **Refresh token di cookie httpOnly:** JavaScript tidak bisa membacanya, jadi pencurian lewat XSS tidak mengambil token.
+- **Migration, bukan `synchronize`:** perubahan skema tercatat dan bisa diulang di lingkungan lain.
+- **TanStack Query untuk data dari API:** cache, status memuat dan error, dan satu refresh token untuk banyak permintaan serentak.
+- **Tes dengan MSW:** API palsu di tingkat jaringan, sehingga klien API dan pemetaan error ikut teruji.
+- **Docker multi-stage dan `USER node`:** image lebih kecil (444 MB dibanding 561 MB) dan `.env` tidak ikut masuk image.
+- **Migration sebagai layanan terpisah:** berjalan sekali lalu berhenti, jadi tidak bertabrakan kalau API dijalankan lebih dari satu.
+- **Alamat API relatif (`/api/v1`):** frontend tidak menulis alamat server, nginx yang meneruskannya.
