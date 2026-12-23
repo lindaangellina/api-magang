@@ -1,0 +1,64 @@
+# Membangun dan menyalakan SELURUH sistem (db, migrate, api, web) di mesin GitHub,
+# lalu memeriksanya lewat nginx. Frontend dibangun dari repository magang-web.
+name: compose-smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Ambil api-magang
+        uses: actions/checkout@v4
+        with:
+          path: api-magang
+
+      # compose.yaml membangun frontend dari ../magang-web, jadi kedua repo harus berdampingan.
+      # Kalau langkah ini gagal "Repository not found", berarti magang-web bersifat privat:
+      # buat token akses (PAT) dan simpan sebagai secret MAGANG_WEB_TOKEN, lalu tambahkan di bawah ini:
+      #   token: ${{ secrets.MAGANG_WEB_TOKEN }}
+      - name: Ambil magang-web
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/magang-web
+          path: magang-web
+
+      - name: Siapkan env dari contoh
+        working-directory: api-magang
+        run: cp .env.example .env
+
+      - name: Bangun dan jalankan seluruh sistem
+        working-directory: api-magang
+        run: docker compose up -d --build
+
+      - name: Periksa health lewat nginx (membuktikan proxy, api, dan database siap)
+        run: |
+          curl --fail --silent --show-error \
+            --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            http://localhost:8080/api/v1/health/ready
+
+      - name: Periksa halaman utama dan rute React terlayani
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/ > /dev/null
+          curl --fail --silent --show-error http://localhost:8080/mentor/jurnal > /dev/null
+
+      - name: Periksa tulis ke database lewat nginx (register)
+        run: |
+          curl --fail --silent --show-error -X POST http://localhost:8080/api/v1/auth/register \
+            -H "Content-Type: application/json" \
+            -d '{"nama":"Peserta CI","sekolah":"SMK CI","email":"ci@uji.com","password":"Rahasia123","konfirmasiPassword":"Rahasia123"}' \
+            > /dev/null
+
+      - name: Tampilkan log bila gagal
+        if: failure()
+        working-directory: api-magang
+        run: docker compose logs
+
+      - name: Bersihkan
+        if: always()
+        working-directory: api-magang
+        run: docker compose down -v
